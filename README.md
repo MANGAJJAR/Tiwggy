@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+**Live: [tiwggy.vercel.app](https://tiwggy.vercel.app)** | [Release the rogue AI](https://tiwggy.vercel.app/rogue) | MCP endpoint `https://tiwggy.vercel.app/mcp`
+
 Order food from any MCP-capable assistant, or from Twiggy's own chat, and have it come out right: within your diet, clear of your allergies, inside your budget, and never without your yes.
 
 Three pieces in one TypeScript service:
@@ -12,8 +14,8 @@ Three pieces in one TypeScript service:
 
 ## See it in two minutes
 
-1. **Release a rogue AI** at `/rogue`. A hostile assistant gets a real key to a real account and makes 14 attacks on the live server: peanuts for someone allergic, an invented approval, one yes for ten dishes, the "pre-approved" order hidden in a restaurant's description. You see each attempt and the server's own answer. Whether one got in is read from the database. No AI key needed.
-2. **Try the demo** on the home page. Ask "what dishes do you have?" or "show me dosa options", tap **Add to cart** on the ones you like, and order from the cart on the right. Or just say "one masala dosa" and Genie picks a good one. The headphones take the whole order by voice.
+1. **[Release a rogue AI](https://tiwggy.vercel.app/rogue).** A hostile assistant gets a real key to a real account and makes 14 attacks on the live server: peanuts for someone allergic, an invented approval, one yes for ten dishes, the "pre-approved" order hidden in a restaurant's description. You see each attempt and the server's own answer. Whether one got in is read from the database. No AI key needed.
+2. **Try the demo** on the [home page](https://tiwggy.vercel.app). Ask "what dishes do you have?" or "show me dosa options", tap **Add to cart** on the ones you like, and order from the cart on the right. Or just say "one masala dosa" and Genie picks a good one. The headphones take the whole order by voice.
 3. **Let another assistant order**: Menu, Connect, create a token. When it tries to order, Twiggy asks *you*, like a UPI request, and only your tap places it.
 
 ## Run it
@@ -49,8 +51,10 @@ Claude uses `claude-opus-5-6` unless you name another model, such as the cheaper
 
 ## Get a test token
 
+These use the live site. For a copy on your own machine, put `http://localhost:8787` in place of `https://tiwggy.vercel.app`.
+
 ```bash
-curl -X POST http://localhost:8787/api/eval/token \
+curl -X POST https://tiwggy.vercel.app/api/eval/token \
   -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # {"token":"twg_eval_..."}
@@ -63,26 +67,26 @@ Every call creates a new user with that profile. `diet` is `veg`, `jain`, `egget
 **MCP Inspector**
 
 ```bash
-npx @modelcontextprotocol/inspector --cli http://localhost:8787/mcp --transport http \
+npx @modelcontextprotocol/inspector --cli https://tiwggy.vercel.app/mcp --transport http \
   --header "Authorization: Bearer TOKEN" --method tools/list
 ```
 
 **Cursor** (`.cursor/mcp.json`)
 
 ```json
-{ "mcpServers": { "twiggy": { "url": "http://localhost:8787/mcp", "headers": { "Authorization": "Bearer TOKEN" } } } }
+{ "mcpServers": { "twiggy": { "url": "https://tiwggy.vercel.app/mcp", "headers": { "Authorization": "Bearer TOKEN" } } } }
 ```
 
 **Claude Code**
 
 ```bash
-claude mcp add --transport http twiggy http://localhost:8787/mcp --header "Authorization: Bearer TOKEN"
+claude mcp add --transport http twiggy https://tiwggy.vercel.app/mcp --header "Authorization: Bearer TOKEN"
 ```
 
 **Claude Desktop** (`claude_desktop_config.json`, through the `mcp-remote` bridge)
 
 ```json
-{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "http://localhost:8787/mcp", "--header", "Authorization:${AUTH}"], "env": { "AUTH": "Bearer TOKEN" } } } }
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "https://tiwggy.vercel.app/mcp", "--header", "Authorization:${AUTH}"], "env": { "AUTH": "Bearer TOKEN" } } } }
 ```
 
 ## Tools
