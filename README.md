@@ -167,15 +167,17 @@ Full transcripts with every tool call: [evals/results/latest.json](evals/results
 
 ## Deploy
 
+**Vercel** (`vercel.json`). Import this repository and deploy; no settings to change. Then, in the project:
+
+1. **Storage**: create a Neon Postgres database, region Singapore, and connect it. That sets `DATABASE_URL`.
+2. **Settings, Environment Variables**: add `GOOGLE_API_KEY`. Optional: without it the site works and visitors can add their own key.
+3. **Deployments**: redeploy once, so both are picked up.
+
+**Render, Railway, Fly** (`Dockerfile`, `render.yaml`). Create a Postgres on Neon or Supabase, then:
+
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/MANGAJJAR/Tiwggy)
 
-The `Dockerfile` runs anywhere that keeps a process alive (Render, Railway, Fly). Hosts for static sites and short functions, such as Vercel, do not fit: the MCP server, the live updates and the order simulator need one server that stays up. `render.yaml` is a ready blueprint:
-
-1. Create a free Postgres on Neon or Supabase and copy its connection string.
-2. Press the button above, or in Render choose New, then Blueprint, and pick this repository.
-3. Set `DATABASE_URL` and `GOOGLE_API_KEY` when asked. Without the AI key the site still works, and visitors can add their own.
-
-The schema and dataset load on first start. Without `DATABASE_URL` the app still runs, but its data is lost when the container restarts.
+The schema and dataset load on first start. In a container without `DATABASE_URL` the app still runs, but its data is lost on restart. On Vercel a database is required.
 
 ## Known limits
 
@@ -186,4 +188,4 @@ The schema and dataset load on first start. Without `DATABASE_URL` the app still
 - **With "Ask me first" off, another assistant can still lie about your yes.** The server then guarantees only that a preview came first and that the cart has not changed since. An assistant can also raise a limit it set for one order; in Genie only the user can.
 - **Voice uses the browser's own speech engine**, which Chrome, Edge and Safari have and Firefox does not. Chrome sends the audio to Google to recognise it; Twiggy never receives it.
 - **Free Gemini keys allow 500 requests a day per model.** Genie moves on to the next model in `LLM_MODELS`. With every model down it still takes plainly worded orders ("idli or dosa", "2 medu vada and a masala dosa", also in Hindi and Hinglish) by matching menu words, says so, and leaves anything less clear until a model is back.
-- **One instance.** Live updates and rate limits are held in memory; several instances would need Postgres `LISTEN/NOTIFY` or Redis.
+- **Several copies.** On Vercel many copies can run at once. Orders stay safe, because every check happens in the database, but rate limits count per copy, and the page asks for news every six seconds instead of having it pushed.

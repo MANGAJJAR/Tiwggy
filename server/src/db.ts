@@ -1,5 +1,5 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
 import pg from 'pg';
 
 export interface Queryable {
@@ -10,13 +10,22 @@ export interface Db extends Queryable {
   close(): Promise<void>;
 }
 
+/** Taken while creating tables or loading the dataset, so several copies starting at once do it one after another. */
+export const SETUP_LOCK = 'select pg_advisory_xact_lock(70411)';
+
 /** Real Postgres when a URL is given; otherwise PGlite, the same Postgres engine embedded in-process. */
 export async function openDb(opts: { url?: string; dir?: string }): Promise<Db> {
   const schema = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
   if (opts.url) {
-    const pool = new pg.Pool({ connectionString: opts.url, max: 10 });
+    const pool = new pg.Pool({ connectionString: opts.url, max: process.env.VERCEL ? 3 : 10 }); // many small copies share one database there
     pool.on('error', (err) => console.error('Idle Postgres connection failed:', err.message));
-    await pool.query(schema);
+    // The tables are only touched when the schema changed: altering them takes locks that would hold up running orders.
+    const version = createHash('sha256').update(schema).digest('hex');
+    const current = await pool.query('select value from setup where key = $1', ['schema']).then((r) => r.rows[0]?.value, () => null);
+    if (current !== version) {
+      await pool.query(`${SETUP_LOCK}; create table if not exists setup (key text primary key, value text not null); ${schema};
+        insert into setup values ('schema', '${version}') on conflict (key) do update set value = excluded.value`);
+    }
     return {
       query: async (sql, params) => pool.query(sql, params as any[]) as any,
       async tx(fn) {
@@ -37,6 +46,7 @@ export async function openDb(opts: { url?: string; dir?: string }): Promise<Db> 
     };
   }
   if (opts.dir) mkdirSync(opts.dir, { recursive: true });
+  const { PGlite } = await import('@electric-sql/pglite'); // only where it is used: it is large, and a hosted copy never needs it
   const lite = await PGlite.create(opts.dir);
   await lite.exec(schema);
   return {

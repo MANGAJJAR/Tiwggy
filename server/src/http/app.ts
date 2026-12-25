@@ -62,7 +62,7 @@ const signupSchema = z.object({
   email: z.email().max(200), password: z.string().min(8).max(200), name: z.string().trim().min(1).max(80), profile: profileSchema,
 });
 
-export function createApp(services: Services, genie: Genie) {
+export function createApp(services: Services, genie: Genie, self: () => string) {
   const { auth, carts, catalog, orders } = services;
   const app = express();
   app.disable('x-powered-by');
@@ -118,7 +118,7 @@ export function createApp(services: Services, genie: Genie) {
 
   // Accounts
   const authLimit = rateLimit(20);
-  app.get('/api/meta', (_req, res) => void res.json({ cities: CITIES, diets: DIETS, genie: genie.ready }));
+  app.get('/api/meta', (_req, res) => void res.json({ cities: CITIES, diets: DIETS, genie: genie.ready, live: !process.env.VERCEL }));
   app.post('/api/auth/signup', authLimit, async (req, res) => {
     const session = await auth.signup(signupSchema.parse(req.body));
     res.status(201).json({ ...setSession(res, session), recovery_code: session.recovery_code });
@@ -208,12 +208,12 @@ export function createApp(services: Services, genie: Genie) {
 
   // The Rogue AI test. Public, so anyone can check the claim; it only ever touches two accounts it makes and deletes.
   let attacking = 0;
-  app.post('/api/rogue', rateLimit(6), async (req, res) => {
+  app.post('/api/rogue', rateLimit(6), async (_req, res) => {
     if (attacking >= 3) throw new TwiggyError('RATE_LIMITED', 'Several tests are running already. Try again in a few seconds.');
     attacking++;
     openStream(res);
     try {
-      for await (const event of runAttacks(services, `http://127.0.0.1:${req.socket.localPort}`)) send(res, event);
+      for await (const event of runAttacks(services, self())) send(res, event);
     } catch (err) {
       console.error('Rogue AI test failed:', err);
       send(res, { type: 'error', message: 'The test itself broke, so it proves nothing. Please run it again.' });

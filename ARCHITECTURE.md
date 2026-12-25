@@ -122,6 +122,12 @@ If a turn still fails halfway, what already happened is saved, so the next turn 
 
 The simulator moves an order when its time in a stage has passed, and each step starts from when it was due, not from when the timer ran. Orders therefore catch up correctly after a restart or a sleeping host. Every update is conditional on the current status, so a cancellation and a simulator step cannot both win.
 
+## Two ways to run
+
+*As a server* (`server/src/index.ts`, Docker): one process that stays up, pushes live updates and runs the order simulator.
+
+*On Vercel* (`server/src/vercel.ts`, bundled for `api/index.js`): copies start on demand and share only the database. The app is the same; three things differ. Nothing runs between requests, so reading an order first moves it to where it should be by now, which works because status depends only on elapsed time. The page asks for updates instead of holding a connection. And copies that start together take a database lock before creating tables, and skip that step when the schema has not changed. A test runs the real bundle as two copies on one empty database and lets both place the same order.
+
 ## Trade-offs
 
 - **Stateless MCP**: a new server object per request costs little and lets any instance answer. The price is no server-sent notifications over MCP; the web app gets live updates over its own SSE stream.

@@ -235,6 +235,7 @@ export function orderService(db: Db, carts: CartService) {
     },
 
     async list(user: User, limit = 10) {
+      await advance();
       const { rows } = await db.query<OrderRow>(`${SELECT} where o.user_id = $1 order by o.placed_at desc limit $2`, [user.id, limit]);
       return Promise.all(rows.map((r) => describe(r)));
     },

@@ -9,7 +9,7 @@ const int = (name: string, fallback: number) => {
 export const config = {
   port: int('PORT', 8787),
   /** Postgres connection string. Empty = embedded Postgres (PGlite) under .data/, which needs no install. */
-  databaseUrl: process.env.DATABASE_URL ?? '',
+  databaseUrl: process.env.DATABASE_URL || process.env.POSTGRES_URL || '',
   pgliteDir: process.env.PGLITE_DIR ?? '.data/pg',
   production: process.env.NODE_ENV === 'production',
 

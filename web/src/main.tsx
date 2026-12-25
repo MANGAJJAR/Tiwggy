@@ -65,6 +65,10 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
   useEffect(() => {
     void refreshCart(); void refreshOrders(); void refreshAsks();
     api<Entry[]>('/chat').then(setEntries, () => {});
+    if (!meta.live) {
+      const timer = setInterval(() => { if (document.visibilityState === 'visible') { void refreshOrders(); void refreshAsks(); void refreshCart(); } }, 6000);
+      return () => clearInterval(timer);
+    }
     const events = new EventSource('/api/events');
     events.onopen = () => { void refreshCart(); void refreshOrders(); void refreshAsks(); }; // also catches up after a reconnect
     events.onmessage = (m) => {
@@ -77,7 +81,7 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
       }
     };
     return () => events.close();
-  }, [refreshCart, refreshOrders, refreshAsks]);
+  }, [refreshCart, refreshOrders, refreshAsks, meta.live]);
 
   /** `spokenAloud`: hands-free voice reads the answer itself, and has to know when it has finished. */
   async function say(message: string, spokenAloud = false): Promise<Answer> {

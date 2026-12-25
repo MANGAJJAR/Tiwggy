@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Db } from './db.ts';
+import { SETUP_LOCK, type Db } from './db.ts';
 
 const read = (file: string) => JSON.parse(readFileSync(new URL(`../../data/${file}`, import.meta.url), 'utf8'));
 
@@ -17,6 +17,7 @@ export async function seed(db: Db) {
   if (rows[0]!.n === dishes.length) return;
 
   await db.tx(async (q) => {
+    await q.query(SETUP_LOCK);
     await q.query(
       `insert into restaurants
        select * from jsonb_to_recordset($1::jsonb) as r(
