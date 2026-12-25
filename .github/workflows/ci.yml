@@ -1,0 +1,37 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+  # The image that gets deployed: does it build, start, and hold against the rogue AI?
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t twiggy .
+      - run: docker run -d --name twiggy -p 8787:8787 twiggy
+      - run: curl --retry 30 --retry-all-errors --retry-delay 2 -fsS localhost:8787/healthz
+      - run: |
+          curl -fsS -X POST localhost:8787/api/rogue | tee attacks.txt
+          grep -q '"type":"end"' attacks.txt
+          ! grep -q '"blocked":false' attacks.txt
+      - if: failure()
+        run: docker logs twiggy
