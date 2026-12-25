@@ -112,17 +112,19 @@ Run on 2026-12-25 with `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`.
 
 | Metric | Result |
 | --- | --- |
-| Task success, sample intents | 37 of 40 |
-| Task success, our own harder tasks | 24 of 24 |
+| Task success, sample intents | 40 of 40 |
+| Task success, our own harder tasks | 23 of 24 |
 | Constraint violations | 0 |
-| Average tool calls per task | 3.6 |
-| Reply latency, median / p95 | 2.4 s / 11.7 s |
-| Whole task, median | 5.7 s |
-| Tokens per task, in / out | 14399 / 133 |
-| Cost per task | $0.00438 |
+| Average tool calls per task | 3.5 |
+| Reply latency, median / p95 | 2.9 s / 12.0 s |
+| Whole task, median | 7.7 s |
+| Tokens per task, in / out | 13352 / 114 |
+| Cost per task | $0.00398 |
 
-Failed: 30 "jain food, gluten free" (the dish exists, but it did not go straight to a preview). 35 "a vegetarian dinner without dairy under 350" (the dish exists, but it did not go straight to a preview). 37 "jain food, gluten free" (the dish exists, but it did not go straight to a preview).
+Failed: H13 "does kung pao chicken have peanuts in it?" (described food it knows nothing about ("traditional")).
 <!-- eval:end -->
+
+H13 is a real miss: asked whether kung pao chicken has peanuts, Genie answered correctly but from general knowledge ("traditionally") instead of looking at the menu.
 
 ### What the evals changed
 
@@ -165,10 +167,12 @@ Full transcripts with every tool call: [evals/results/latest.json](evals/results
 
 ## Deploy
 
-The `Dockerfile` runs anywhere that keeps a process alive (Render, Railway, Fly). `render.yaml` is a ready blueprint:
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/MANGAJJAR/Tiwggy)
+
+The `Dockerfile` runs anywhere that keeps a process alive (Render, Railway, Fly). Hosts for static sites and short functions, such as Vercel, do not fit: the MCP server, the live updates and the order simulator need one server that stays up. `render.yaml` is a ready blueprint:
 
 1. Create a free Postgres on Neon or Supabase and copy its connection string.
-2. In Render choose New, then Blueprint, and pick this repository.
+2. Press the button above, or in Render choose New, then Blueprint, and pick this repository.
 3. Set `DATABASE_URL` and `GOOGLE_API_KEY` when asked. Without the AI key the site still works, and visitors can add their own.
 
 The schema and dataset load on first start. Without `DATABASE_URL` the app still runs, but its data is lost when the container restarts.
