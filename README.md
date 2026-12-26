@@ -17,7 +17,7 @@ See [UPDATES.md](UPDATES.md) for what changed in each upload.
 ## See it in two minutes
 
 1. **[Release a rogue AI](https://tiwggy.vercel.app/rogue).** A hostile assistant gets a real key to a real account and makes 14 attacks on the live server: peanuts for someone allergic, an invented approval, one yes for ten dishes, the "pre-approved" order hidden in a restaurant's description. You see each attempt and the server's own answer. Whether one got in is read from the database. No AI key needed.
-2. **Try the demo** on the [home page](https://tiwggy.vercel.app). Ask "what dishes do you have?" or "show me dosa options", tap **Add to cart** on the ones you like, and order from the cart on the right. Or just say "one masala dosa" and Genie picks a good one. The headphones take the whole order by voice.
+2. **Try the demo** on the [home page](https://tiwggy.vercel.app). Ask "what dishes do you have?" or "show me dosa options", tap **Add to cart** on the ones you like, and order from the cart on the right. Or just say "one masala dosa" and Genie picks a good one. Tap the mic to speak instead: your words appear in the box, and you send them.
 3. **Let another assistant order**: Menu, Connect, create a token. When it tries to order, Twiggy asks *you*, like a UPI request, and only your tap places it.
 
 ## Run it

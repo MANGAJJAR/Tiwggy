@@ -14,7 +14,6 @@ export function VegMark({ type }: { type: string }) {
 
 const PATHS: Record<string, ReactNode> = {
   mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></>,
-  talk: <><path d="M4 12v-1a8 8 0 0 1 16 0v1" /><rect x="3" y="12" width="4.5" height="7" rx="2" /><rect x="16.5" y="12" width="4.5" height="7" rx="2" /></>,
   send: <path d="M4 12h15M13 6l6 6-6 6" />,
   sound: <path d="M4 10v4h4l5 4V6L8 10H4ZM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" />,
   mute: <path d="M4 10v4h4l5 4V6L8 10H4ZM17 10l4 4M21 10l-4 4" />,

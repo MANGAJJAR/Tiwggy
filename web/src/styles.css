@@ -114,21 +114,27 @@ button:disabled { opacity: .5; cursor: default; }
 .track .done::before, .track .now::before, .track .done::after, .track li.now::after { background: var(--leaf); }
 .track .now { color: var(--ink); font-weight: 600; }
 .track .now::before { background: var(--turmeric); box-shadow: 0 0 0 3px var(--leaf); }
-.composer { position: relative; display: flex; gap: 8px; align-items: center; padding: 12px max(28px, calc(50% - 360px)) 22px; }
-.composer input { flex: 1; min-width: 0; height: 48px; border: 2px solid var(--leaf); border-radius: 10px; padding: 0 16px; background: var(--paper); }
-.composer .primary { width: 48px; height: 48px; }
-.composer .on { background: var(--beet); color: #fff; }
-.lang { padding: 0; width: 44px; height: 44px; font-weight: 600; }
+/* One wide field and one round button: mic, stop or send */
+.composer { position: relative; display: flex; gap: 8px; align-items: flex-end; padding: 10px max(28px, calc(50% - 360px)) 22px; }
+.field { flex: 1; min-width: 0; display: flex; align-items: flex-end; padding: 0 5px; background: var(--paper); border: 1px solid #9db3a5; border-radius: 26px; }
+.field:focus-within { border-color: var(--leaf); box-shadow: 0 0 0 1px var(--leaf); }
+.field textarea { flex: 1; min-width: 0; max-height: 136px; padding: 12px 8px; border: 0; outline: 0; background: none; font: inherit; line-height: 26px; color: inherit; resize: none; }
+.field textarea::placeholder { color: var(--ink-soft); opacity: 1; }
+.field button { flex: none; width: 40px; height: 40px; margin: 5px 0; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; color: var(--leaf); font-weight: 600; }
+.field .lang { background: #e2f0e6; }
+.field button:hover { background: #d3e8da; }
+.round { flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--leaf); color: #fff; }
+.round:hover:not(:disabled) { background: var(--leaf-deep); }
+.round .icon { width: 23px; height: 23px; }
+.stop, .stop:hover:not(:disabled) { background: var(--beet); }
+.stop span { width: 17px; height: 17px; border-radius: 4px; background: #fff; }
 .need-key { display: grid; gap: 12px; justify-items: start; background: #e2f0e6; border-radius: 10px; padding: 16px 18px; max-width: 460px; }
 .need-key .primary { padding: 0 18px; height: 46px; }
-.hearing { position: absolute; bottom: 100%; max-width: calc(100% - 32px); background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 10px; display: flex; align-items: center; gap: 12px; }
-.hearing button { min-height: 32px; padding: 2px 12px; background: transparent; color: #fff; border-color: rgb(255 255 255 / .5); }
-.hearing.speaking { background: var(--leaf); }
+.hearing { position: absolute; bottom: 100%; max-width: calc(100% - 32px); background: var(--ink); color: #fff; padding: 7px 14px; border-radius: 10px; display: flex; align-items: center; gap: 10px; font-size: .92rem; }
 .pulse { display: flex; align-items: center; gap: 3px; height: 18px; }
-.pulse i { width: 3px; height: 6px; border-radius: 2px; background: var(--turmeric); }
-.listening .pulse i, .speaking .pulse i { animation: voice .7s ease-in-out infinite alternate; }
-.pulse i:nth-child(2) { animation-delay: .15s !important; }
-.pulse i:nth-child(3) { animation-delay: .3s !important; }
+.pulse i { width: 3px; height: 6px; border-radius: 2px; background: var(--turmeric); animation: voice .7s ease-in-out infinite alternate; }
+.pulse i:nth-child(2) { animation-delay: .15s; }
+.pulse i:nth-child(3) { animation-delay: .3s; }
 @keyframes voice { to { height: 18px; } }
 
 /* Forms */
@@ -261,7 +267,7 @@ details .option-group { margin-top: 12px; }
 .menu li { display: grid; grid-template-columns: 16px 1fr auto auto; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 
 .top .brand, .top nav button { white-space: nowrap; }
-.menu-button { display: none; }
+.menu-button, .top .phone-only { display: none; }
 .more { display: contents; }
 /* Where the full row no longer fits, the less used buttons fold into one menu. */
 @media (max-width: 1360px) {
@@ -273,20 +279,36 @@ details .option-group { margin-top: 12px; }
 }
 @media (max-width: 860px) {
   .app { grid-template: auto 1fr auto / minmax(0, 1fr); }
-  .top { padding: 8px 14px; gap: 0 8px; }
+  .top { padding: 6px 8px 6px 16px; gap: 0 8px; background: var(--leaf); }
+  .top .brand, .top nav > button { color: #fff; }
+  .top nav > button:hover:not(:disabled) { background: rgb(255 255 255 / .14); }
+  .top .wide-only { display: none; }
+  .top .phone-only { display: block; }
   .top nav { gap: 0; }
-  .top nav button { padding: 4px 8px; }
+  .top nav button { padding: 4px 10px; min-height: 44px; }
   .top .brand span { display: none; }
-  .log, .composer { padding-left: 16px; padding-right: 16px; }
-  .composer { padding-bottom: 12px; }
-  .leaf { grid-area: 3 / 1; padding: 0 16px; max-height: 70dvh; }
-  .leaf-handle { display: block; width: 100%; background: none; border: 0; color: #fff; font-weight: 600; min-height: 48px; }
+  .log { padding: 16px 16px 20px; gap: 14px; }
+  .composer { padding: 6px 8px 8px; gap: 6px; }
+  .opening h1 { font-size: 1.9rem; }
+  .ideas { margin-top: 14px; }
+  .ideas h2 { font-size: 1.1rem; margin-bottom: 8px; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; margin: 16px -16px 0; padding: 0 16px 4px; scrollbar-width: none; }
+  .chips button { flex: none; }
+  .said { max-width: 86%; }
+  .leaf { grid-area: 3 / 1; padding: 0 16px; max-height: 74dvh; }
+  .leaf.idle { display: none; }
+  .leaf-handle { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0; background: none; border: 0; color: #fff; font-weight: 600; min-height: 48px; }
   .leaf .bill { display: none; }
   .leaf.open .bill { display: block; margin-bottom: 20px; }
   .recovery .inline { grid-template-columns: 1fr; }
   .ideas ul { grid-template-columns: minmax(0, 1fr); }
   .option-group li { grid-template-columns: 16px minmax(0, 1fr) auto; }
-  .option-group .add { grid-column: 2 / -1; justify-content: flex-start; }
+  .option-group li { gap: 4px 12px; }
+  .option-group .mark { grid-area: 1 / 1; }
+  .option-group .option-name { grid-area: 1 / 2 / 3 / 3; align-self: start; }
+  .option-group .amount { grid-area: 1 / 3; }
+  .option-group .add { grid-column: 3; grid-row: 2; }
+  .option-group .add:has(.other-place, .error) { grid-column: 2 / -1; grid-row: 3; }
   .leaf .order { display: none; }
   .leaf.open .order { display: grid; margin-bottom: 20px; }
   .approval { margin: 0 16px 10px; max-height: 60dvh; overflow-y: auto; }

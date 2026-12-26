@@ -4,6 +4,8 @@ What changed in each upload, newest first.
 
 ## 26 December 2026
 
+- **One mic, like WhatsApp:** tap it and your words appear in the chat box. Nothing is sent until you press send. The hands-free headphones button is gone.
+- **Better on phones:** a wide chat box, a green top bar, more dishes on the screen, and a cart bar that only shows when there is something in it.
 - **Database names:** Twiggy finds its database under any name Vercel gives it, such as `STORAGE_DATABASE_URL`.
 - **Honest notes:** the README and the sign-in page now say that ordering on Vercel needs a shared database. Without one, only 14 of 25 test orders finished on the live site.
 - **No setup needed to open the site:** it starts on Vercel without a database or an AI key. The pages and the rogue AI test work, and chat understands simple orders.

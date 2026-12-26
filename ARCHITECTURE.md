@@ -92,7 +92,7 @@ Code picks them, not the model: dishes the user may have, open now, within budge
 
 ## Voice
 
-The browser listens and speaks, and Twiggy only sees text. Hands-free is a loop in `web/src/voice.ts`: listen, send, read the answer aloud, wait until it has finished (or it would hear itself), listen again. It ends when an order is placed, on "stop" or "bas", after two silences, or when the user types or taps. A spoken yes passes the same `consentGate` as a typed one.
+The browser listens and speaks, and Twiggy only sees text. The mic (`web/src/voice.ts`) only writes: words appear in the message box as they are spoken, and the user reads, edits and sends them. While it listens, the round button can only stop, so no tap sends words nobody has read. It carries on through short pauses and ends by itself when nobody speaks. A dictated yes passes the same `consentGate` as a typed one. Replies can be read aloud, which is off until the user turns it on.
 
 ## The agent loop
 

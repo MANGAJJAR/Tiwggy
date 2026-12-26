@@ -4,7 +4,7 @@ import { Icon, VegMark } from './bits';
 import { Options } from './Options';
 import { OrderCard } from './OrderCard';
 import { Suggestions } from './Suggestions';
-import { canListen, useVoice, type Answer } from './voice';
+import { canListen, MAX_MESSAGE, useDictation } from './voice';
 
 const RUNNING: Record<string, string> = {
   search_restaurants: 'Searching restaurants', get_menu: 'Reading the menu', add_to_cart: 'Adding to your cart', update_cart_item: 'Changing your cart',
@@ -59,19 +59,20 @@ function suggestions(me: Me): string[] {
 }
 
 export function Chat({ me, entries, busy, error, onSay, needsKey, onAddKey, cart, onCart, children }: {
-  me: Me; entries: Entry[]; busy: boolean; error: string; onSay: (text: string, spokenAloud?: boolean) => Promise<Answer>; needsKey: boolean; onAddKey: () => void; cart: Cart | null; onCart: (c: Cart) => void; children?: ReactNode;
+  me: Me; entries: Entry[]; busy: boolean; error: string; onSay: (text: string) => void; needsKey: boolean; onAddKey: () => void; cart: Cart | null; onCart: (c: Cart) => void; children?: ReactNode;
 }) {
   const [text, setText] = useState('');
   const [lang, setLang] = useState(() => localStorage.getItem('voice-lang') ?? 'en-IN');
   const end = useRef<HTMLDivElement>(null);
-  // Typing or tapping takes over from a voice conversation; two of them at once would answer each other.
-  const say = (t: string) => { if (t.trim() && !busy) { voice.stop(); void onSay(t.trim()); setText(''); } };
-  const handsFree = useRef(false);
-  const voice = useVoice((heard) => onSay(heard, handsFree.current));
-  handsFree.current = voice.handsFree;
-  const listening = voice.phase === 'listening';
-  const talk = (keepGoing: boolean) => (voice.phase === 'off' ? void voice.start(lang, keepGoing) : voice.stop());
-  const status = { off: '', listening: voice.interim || 'Listening', thinking: 'Finding it', speaking: 'Speaking' }[voice.phase];
+  const box = useRef<HTMLTextAreaElement>(null);
+  const voice = useDictation(setText);
+  const { listening } = voice;
+  const say = (t: string) => { if (t.trim() && !busy) { voice.stop(); onSay(t.trim()); setText(''); } };
+  // Grows with the message; the style sheet caps it at a few lines.
+  useEffect(() => { const b = box.current!; b.style.height = 'auto'; b.style.height = `${b.scrollHeight}px`; if (listening) b.scrollTop = b.scrollHeight; }, [text, listening]);
+  // With a keyboard at hand, Enter sends what was just dictated. On a phone, focus would open the on-screen keyboard.
+  const wasListening = useRef(false);
+  useEffect(() => { if (wasListening.current && !listening && matchMedia('(pointer: fine)').matches) box.current?.focus(); wasListening.current = listening; }, [listening]);
   const lastSaid = useRef<HTMLParagraphElement>(null);
   const choosing = Boolean(entries.at(-1)?.options && !entries.at(-1)?.preview);
   // A list to choose from is read from its top; everything else from the newest line.
@@ -107,22 +108,18 @@ export function Chat({ me, entries, busy, error, onSay, needsKey, onAddKey, cart
       </div>
       {children}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); say(text); }}>
-        {(voice.phase !== 'off' || voice.problem) && (
-          <div className={`hearing ${voice.phase}`} role="status">
-            {voice.phase !== 'off' && <span className="pulse" aria-hidden="true"><i /><i /><i /></span>}
-            <span>{voice.phase === 'off' ? voice.problem : status}</span>
-            {voice.handsFree && <button type="button" onClick={voice.stop}>Stop</button>}
-          </div>
-        )}
-        {canListen && (
-          <>
-            <button type="button" className="lang" aria-label={`Voice language: ${lang === 'hi-IN' ? 'Hindi' : 'English'}. Switch`} onClick={() => { const next = lang === 'hi-IN' ? 'en-IN' : 'hi-IN'; setLang(next); localStorage.setItem('voice-lang', next); }}>{lang === 'hi-IN' ? 'हि' : 'En'}</button>
-            <button type="button" className={`icon-button ${listening && !voice.handsFree ? 'on' : ''}`} aria-label={voice.phase === 'off' ? 'Speak your order' : 'Stop listening'} title="Say one thing" disabled={busy && voice.phase === 'off'} onClick={() => talk(false)}><Icon name="mic" /></button>
-            <button type="button" className={`icon-button ${voice.handsFree ? 'on' : ''}`} aria-pressed={voice.handsFree} aria-label={voice.handsFree ? 'End the hands-free conversation' : 'Start a hands-free conversation'} title="Hands-free: Genie answers aloud and keeps listening" disabled={busy && voice.phase === 'off'} onClick={() => talk(true)}><Icon name="talk" /></button>
-          </>
-        )}
-        <input aria-label="Message Genie" placeholder="Tell Genie what you want" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />
-        <button className="primary icon-button" aria-label="Send" disabled={busy || !text.trim()}><Icon name="send" /></button>
+        {(listening || voice.problem) && <p className="hearing" role="status">{listening ? <><span className="pulse" aria-hidden="true"><i /><i /><i /></span>Listening. Nothing is sent until you send it.</> : voice.problem}</p>}
+        <div className="field">
+          {canListen && <button type="button" className="lang" aria-label={`Voice language: ${lang === 'hi-IN' ? 'Hindi' : 'English'}. Switch`} title="Language you speak" onClick={() => { voice.stop(); const next = lang === 'hi-IN' ? 'en-IN' : 'hi-IN'; setLang(next); localStorage.setItem('voice-lang', next); }}>{lang === 'hi-IN' ? 'हि' : 'En'}</button>}
+          <textarea ref={box} rows={1} aria-label="Message Genie" placeholder="What would you like?" enterKeyHint="send" maxLength={MAX_MESSAGE} value={text}
+            onChange={(e) => { if (listening) voice.stop(); setText(e.target.value); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); say(text); } }} />
+          {canListen && text.trim() && !listening && <button type="button" className="add-voice" aria-label="Add more by voice" title="Add more by voice" onClick={() => void voice.start(lang, text)}><Icon name="mic" /></button>}
+        </div>
+        {/* One round button. While listening it only ever stops, so a tap can never send words the user has not read. */}
+        {listening ? <button key="stop" type="button" className="round stop" aria-label="Stop listening" onClick={voice.stop}><span aria-hidden="true" /></button>
+          : text.trim() || !canListen ? <button key="send" className="round" aria-label="Send" disabled={busy || !text.trim()}><Icon name="send" /></button>
+            : <button key="mic" type="button" className="round" aria-label="Speak your message" onClick={() => void voice.start(lang, text)}><Icon name="mic" /></button>}
       </form>
     </section>
   );

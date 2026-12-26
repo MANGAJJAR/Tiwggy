@@ -14,7 +14,7 @@ import { Chat } from './Chat';
 import { GroupPage } from './Group';
 import { OrdersDialog } from './Orders';
 import { RoguePage } from './Rogue';
-import { speak, type Answer } from './voice';
+import { speak } from './voice';
 
 function App() {
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -57,6 +57,7 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
   const [billOpen, setBillOpen] = useState(false);
   const aloudRef = useRef(aloud);
   aloudRef.current = aloud;
+  const toggleAloud = () => { setAloud(!aloud); localStorage.setItem('aloud', aloud ? '0' : '1'); if (aloud) speechSynthesis.cancel(); };
 
   const [asks, setAsks] = useState<Approval[]>([]);
   const refreshAsks = useCallback(() => api<Approval[]>('/approvals').then(setAsks, () => {}), []);
@@ -77,20 +78,17 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
       if (e.type === 'approval') void refreshAsks();
       if (e.type === 'order') {
         void refreshOrders();
-        if (aloudRef.current && e.order.status === 'OUT_FOR_DELIVERY') void speak(`Your order from ${e.order.restaurant} is on the way.`);
+        if (aloudRef.current && e.order.status === 'OUT_FOR_DELIVERY') speak(`Your order from ${e.order.restaurant} is on the way.`);
       }
     };
     return () => events.close();
   }, [refreshCart, refreshOrders, refreshAsks, meta.live]);
 
-  /** `spokenAloud`: hands-free voice reads the answer itself, and has to know when it has finished. */
-  async function say(message: string, spokenAloud = false): Promise<Answer> {
+  async function say(message: string) {
     setBusy(true); setError(''); setBillOpen(false);
     setEntries((list) => [...list, { role: 'user', text: message }, { role: 'assistant', text: '', tools: [] }]);
     const update = (fn: (e: Entry) => Entry) => setEntries((list) => [...list.slice(0, -1), fn(list.at(-1)!)]);
     let reply = '';
-    let problem = '';
-    let ordered = false;
     let afterTool = false;
     try {
       await streamChat(message, (e) => {
@@ -103,19 +101,17 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
           afterTool = true;
           update((x) => ({ ...x, tools: [...x.tools!, { id: e.id, tool: e.tool, args: e.args, ok: true, summary: '', ms: 0, by: 'model', running: true }] }));
         } else if (e.type === 'tool-end') {
-          if (e.trace.tool === 'place_order' && e.trace.ok) ordered = true;
           update((x) => ({
             ...x, tools: x.tools!.map((t) => (t.id === e.trace.id ? e.trace : t)),
             ...(e.trace.tool === 'place_order' && e.trace.ok ? { order: e.result, preview: undefined } : e.result ? { preview: e.result } : {}),
           }));
         } else if (e.type === 'options') update((x) => ({ ...x, options: e.options }));
-        else if (e.type === 'error') { problem = e.message; setError(e.message); }
+        else if (e.type === 'error') setError(e.message);
       });
-      if (aloudRef.current && reply && !spokenAloud) void speak(reply);
-    } catch (e) { problem = (e as Error).message; setError(problem); }
+      if (aloudRef.current) speak(reply);
+    } catch (e) { setError((e as Error).message); }
     setBusy(false);
     void refreshCart();
-    return { text: reply || problem, ordered };
   }
 
   /** The newest order still on its way, shown under the cart. */
@@ -126,7 +122,7 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
       <header className="top">
         <p className="brand">Genie <span>by Twiggy</span></p>
         <nav>
-          <button className="icon-button" aria-pressed={aloud} aria-label={aloud ? 'Stop reading replies aloud' : 'Read replies aloud'} title={aloud ? 'Replies are read aloud' : 'Read replies aloud'} onClick={() => { setAloud(!aloud); localStorage.setItem('aloud', aloud ? '0' : '1'); if (aloud) speechSynthesis.cancel(); }}><Icon name={aloud ? 'sound' : 'mute'} /></button>
+          <button className="icon-button wide-only" aria-pressed={aloud} aria-label={aloud ? 'Stop reading replies aloud' : 'Read replies aloud'} title={aloud ? 'Replies are read aloud' : 'Read replies aloud'} onClick={toggleAloud}><Icon name={aloud ? 'sound' : 'mute'} /></button>
           {entries.length > 0 && <button disabled={busy} onClick={() => api('/chat', 'DELETE').then(() => { setEntries([]); setError(''); })}>New chat</button>}
           <button onClick={() => { void refreshOrders(); setDialog('orders'); }}>Orders</button>
           <button className="menu-button" aria-expanded={menuOpen} aria-controls="more" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
@@ -135,6 +131,7 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
             <button onClick={() => setDialog('key')}>AI key</button>
             <button onClick={() => setDialog('profile')}>Profile</button>
             <button onClick={() => location.assign('/rogue')}>Rogue AI test</button>
+            <button className="phone-only" onClick={toggleAloud}>{aloud ? 'Stop reading aloud' : 'Read replies aloud'}</button>
             <button onClick={() => { saveAiKey(null); void api('/auth/logout', 'POST', {}).finally(() => setMe(null)); }}>Sign out</button>
           </div>
         </nav>
@@ -142,8 +139,8 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
       <Chat me={me} entries={shown} busy={busy} error={error} onSay={say} needsKey={needsKey} onAddKey={() => setDialog('key')} cart={cart} onCart={setCart}>
         {asks.map((a) => <ApprovalCard key={a.id} ask={a} onDone={(approved) => { void refreshAsks(); void refreshCart(); void refreshOrders().then(() => { if (approved) setDialog('orders'); }); }} />)}
       </Chat>
-      <aside className={`leaf ${billOpen ? 'open' : ''}`}>
-        <button className="leaf-handle" aria-expanded={billOpen} onClick={() => setBillOpen(!billOpen)}>{cart?.item_count ? `${cart.item_count} in cart, ${rupees(cart.total)}` : 'Cart is empty'}</button>
+      <aside className={`leaf ${billOpen ? 'open' : ''} ${cart?.item_count || active ? '' : 'idle'}`}>
+        <button className="leaf-handle" aria-expanded={billOpen} onClick={() => setBillOpen(!billOpen)}><span>{cart?.item_count ? `${cart.item_count} in cart, ${rupees(cart.total)}` : active ? 'Your order is on its way' : 'Cart is empty'}</span><span>{billOpen ? 'Close' : cart?.item_count ? 'View cart' : 'Track it'}</span></button>
         <Bill cart={cart} onCart={setCart} active={active} onMore={!busy ? () => void say('Show me more from here') : undefined} onOrdered={() => { void refreshCart(); void refreshOrders(); }} />
       </aside>
       {dialog === 'orders' && <OrdersDialog orders={Object.values(orders).sort((a, b) => b.placed_at.localeCompare(a.placed_at))} cart={cart} busy={busy} onCart={setCart} onReview={() => setBillOpen(true)} onClose={() => setDialog(null)} />}
