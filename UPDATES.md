@@ -4,6 +4,10 @@ What changed in each upload, newest first.
 
 ## 26 December 2026
 
+- **Genie can no longer invent food:** it once offered "nut laddu from Urban Platter for ₹249", which does not exist. Now every sentence is checked against the real menus before you see it.
+- **"Make it two" above your limit:** Genie asks if it should raise the limit, and the cart has a button for it.
+- **Track or cancel without AI:** "where is my order?" and "cancel my order" are answered at once, even when the AI is busy.
+- **Genie's AI is on** on the live site.
 - **Database connected:** the live site now uses a shared Neon database. 25 of 25 test orders finished one at a time, and 15 of 15 at once. Before, it was 14 of 25 and 1 of 15.
 - **Ended sessions:** the page now says so in plain words and lets you sign in or start a new guest session, instead of showing an error about a token.
 - **Guest budget:** the demo account now has ₹2,000 instead of ₹500, enough to try several dishes in one order.

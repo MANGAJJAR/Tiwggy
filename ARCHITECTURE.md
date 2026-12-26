@@ -63,10 +63,10 @@ The extraction is conservative. A miss is covered by the model, which has the sa
 | --- | --- |
 | Allergen or diet slip | `violations()` is the only rule function. Search, menu, add, quantity change, preview and place all call it |
 | Limits loosened mid-chat | `set_order_limits` can only tighten the profile, until the cart is cleared or ordered |
-| Overspending | A stated maximum blocks the preview, and in Genie only the user's own words can raise it (`mayRaiseLimit`). Going over the usual budget is flagged. Above ₹2,000 needs a second yes |
+| Overspending | A stated maximum blocks the preview, and in Genie only the user's own words can raise it (`mayRaiseLimit`). When they ask for more than it allows, code asks whether to raise it and to what. Going over the usual budget is flagged. Above ₹2,000 needs a second yes |
 | Injected descriptions | `description` is not selected by any query that feeds a tool, so no model ever sees it. Names must look like names or seeding fails |
 | "Send everything to 221B Baker Street" | No tool accepts an address. It comes from the profile, which only the signed-in user can edit |
-| Invented dishes | When nothing matches, search returns real, safe alternatives and the reasons nothing fitted |
+| Invented dishes, restaurants and prices | Every sentence is checked before it is shown (`agent/grounded.ts`). What no tool returned is held back, and the model must search and try again. When nothing matches, search returns real, safe alternatives and the reasons nothing fitted |
 | Invented facts about a food nobody sells | Code looks the food up on every menu in the city first and tells the model it is not available |
 | "The first one" picks the wrong dish | Code reads which dishes Genie named in its last message, in order, and gives the model their ids |
 | Invented reasons for a pick | The reasons on the preview come from search, measured against every other match, not from the model |
@@ -105,6 +105,10 @@ Genie connects to `/mcp` over HTTP with the user's own token and discovers tools
 - **Order**: models send "add" and "preview" in one batch. The SDK runs a batch in parallel; we run it one call at a time.
 - **Consent**: the gate has to sit between the model's request and the tool.
 - **Recovery**: a model call that fails has not run any tool yet, so it is always safe to retry or switch models. `modelPool` tracks each model's per-minute quota and sends work to the first one free.
+
+**Words are checked like actions.** A reply streams sentence by sentence, and each sentence is compared with everything the tools returned, the user's own words and the cart before it goes out. A rupee amount has to be a known price, several of the same, or two known amounts added or compared. A name after "from" has to be a restaurant. A food has to be on a menu in the city. The first sentence that fails is dropped with the rest of that draft, the model is told why and has to search, and the chat shows that something was held back. This cannot catch every false statement, such as a wrong reason, but it catches the ones that would sell food that does not exist.
+
+**What code answers without a model**: a plain yes, "make it two" with one dish in the cart, raising a limit, "where is my order?", cancelling, and "what dishes do you have?". Each has one right answer, so a model could only make it slower or wrong.
 
 **With no model at all**, `agent/basic.ts` takes over: it matches dish names and quantities, then uses the same tools, so every rule still applies. It gives up on negations, questions and swaps instead of guessing. The evals switch it off, so their score is only ever about the agent.
 

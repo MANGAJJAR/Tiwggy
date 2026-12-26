@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { rupees, type Cart, type Entry, type Me, type Preview, type Trace } from './api';
+import { rupees, type Cart, type Entry, type Me, type Order, type Preview, type Trace } from './api';
 import { Icon, VegMark } from './bits';
 import { Food } from './Food';
 import { Options } from './Options';
@@ -10,7 +10,7 @@ import { canListen, MAX_MESSAGE, useDictation } from './voice';
 const RUNNING: Record<string, string> = {
   search_restaurants: 'Searching restaurants', get_menu: 'Reading the menu', add_to_cart: 'Adding to your cart', update_cart_item: 'Changing your cart',
   set_order_limits: 'Setting limits for this order', view_cart: 'Checking your cart', clear_cart: 'Emptying your cart', preview_order: 'Preparing the preview',
-  place_order: 'Placing your order', track_order: 'Checking on your order', cancel_order: 'Cancelling your order', get_usual_order: 'Looking up your usual', list_dishes: 'Reading every menu', get_suggestions: 'Checking the weather and the time',
+  place_order: 'Placing your order', track_order: 'Checking on your order', cancel_order: 'Cancelling your order', get_usual_order: 'Looking up your usual', list_dishes: 'Reading every menu', get_suggestions: 'Checking the weather and the time', fact_check: 'Checking Genie’s words against the menu',
 };
 
 function Steps({ tools }: { tools: Trace[] }) {
@@ -59,8 +59,8 @@ function suggestions(me: Me): string[] {
   return [meal, diet === 'jain' ? 'Light Jain food' : diet === 'nonveg' ? 'Chicken biryani for two' : 'Something spicy with paneer', 'Kuch meetha, 200 ke andar', 'My usual'];
 }
 
-export function Chat({ me, entries, busy, error, onSay, needsKey, onAddKey, cart, onCart, children }: {
-  me: Me; entries: Entry[]; busy: boolean; error: string; onSay: (text: string) => void; needsKey: boolean; onAddKey: () => void; cart: Cart | null; onCart: (c: Cart) => void; children?: ReactNode;
+export function Chat({ me, entries, busy, error, onSay, onCancel, needsKey, onAddKey, cart, onCart, children }: {
+  me: Me; entries: Entry[]; busy: boolean; error: string; onSay: (text: string) => void; onCancel: (order: Order) => void; needsKey: boolean; onAddKey: () => void; cart: Cart | null; onCart: (c: Cart) => void; children?: ReactNode;
 }) {
   const [text, setText] = useState('');
   const [lang, setLang] = useState(() => localStorage.getItem('voice-lang') ?? 'en-IN');
@@ -98,7 +98,7 @@ export function Chat({ me, entries, busy, error, onSay, needsKey, onAddKey, cart
             {e.text && <p className="reply-text">{e.text.replaceAll('**', '')}</p>}
             {e.failed && <p className="hint">Genie could not finish this reply. Nothing was ordered.</p>}
             {e.preview && <PreviewCard preview={e.preview} live={i === entries.length - 1 && !busy && Boolean(cart?.item_count)} onSay={say} />}
-            {e.order && <OrderCard order={e.order} onCancel={() => say('Cancel my order')} />}
+            {e.order && <OrderCard order={e.order} onCancel={() => onCancel(e.order!)} />}
             {e.options && <Options groups={e.options} open={!e.preview} cart={cart} onCart={onCart} />}
             {busy && i === entries.length - 1 && !e.text && !e.tools?.length && <p className="thinking">Thinking</p>}
           </div>

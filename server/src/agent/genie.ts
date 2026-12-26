@@ -8,10 +8,11 @@ import { searchTokens } from '../services/catalog.ts';
 import { keyProblem, KeyProblemError, modelPool, ModelsExhaustedError, retryAfterMs, type ModelChoice } from './model.ts';
 import { basicTurn, namedFood, understandOrder } from './basic.ts';
 import { foodFacts } from './facts.ts';
+import { factCheck, sentenceEnd, type MadeUp } from './grounded.ts';
 import { BROWSING, stateBlock, SYSTEM } from './prompt.ts';
-import { basicLine, everyDish, moreFrom, orderPlaced, previewAgain, secondYes } from './replies.ts';
+import { askToRaise, basicLine, everyDish, moreFrom, nothingOrdered, orderCancelled, orderPlaced, orderStatus, previewAgain, realDishes, secondYes, tooLateToCancel } from './replies.ts';
 import { addCandidates, toOptions, type Candidate, type OptionGroup } from './options.ts';
-import { asksToPlace, isPlainYes, mayRaiseLimit, refersBack, replyLanguage, statedLimits, wantsEverything, wantsMoreHere, wantsOptions, wantsSuggestion, wantsPreview } from './understand.ts';
+import { asksToPlace, isPlainYes, mayRaiseLimit, plainQuantity, refersBack, replyLanguage, statedLimits, wantsCancelOrder, wantsEverything, wantsMore, wantsMoreHere, wantsOptions, wantsPreview, wantsSuggestion, wantsTracking } from './understand.ts';
 
 export interface ToolTrace { id: string; tool: string; args: unknown; ok: boolean; summary: string; ms: number; by: 'model' | 'guardrail' }
 export type GenieEvent =
@@ -19,12 +20,15 @@ export type GenieEvent =
   | { type: 'tool-start'; id: string; tool: string; args: unknown }
   | { type: 'tool-end'; trace: ToolTrace; result?: unknown }
   | { type: 'options'; options: OptionGroup[] }
+  | { type: 'order'; order: unknown }
   | { type: 'done'; stats: TurnStats }
   | { type: 'error'; message: string };
 export interface TurnStats { model: string; modelCalls: number; toolCalls: number; inputTokens: number; cachedTokens: number; outputTokens: number; queuedMs: number; ms: number }
 export interface TranscriptEntry { role: 'user' | 'assistant'; text: string; tools?: ToolTrace[]; preview?: unknown; order?: unknown; /** dishes to add with a button */ options?: OptionGroup[]; /** the model went down before the reply was finished */ failed?: true }
 
+/** `previews` holds what is waiting for a yes and the turn it was shown in: a confirmation id, or `raise:544` for "Shall I raise your limit to ₹544?" */
 interface Conversation { turn: number; messages: ModelMessage[]; transcript: TranscriptEntry[]; previews: Record<string, number> }
+const RAISE = 'raise:';
 
 const MAX_STEPS = 10;
 const KEEP_USER_TURNS = 8;
@@ -72,13 +76,18 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
       const entry: TranscriptEntry = { role: 'assistant', text: '', tools: traces };
       const stats: TurnStats = { model: (ownModels ?? opts.models)[0]?.id ?? 'none', modelCalls: 0, toolCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, queuedMs: 0, ms: 0 };
 
+      const results: unknown[] = []; // everything the tools said this turn, which is what Genie may repeat
+      const limit = { passed: null as { total: number; max_total: number } | null }; // set while the cart is above the most the user said they would pay
+
       const candidates: Candidate[] = []; // every dish the tools returned this turn, for the cards with Add to cart
       const everything = wantsEverything(message);
       const browsing = everything || wantsOptions(message);
       const saidYes = isPlainYes(message);
       const lastReply = convo.transcript.findLast((e) => e.role === 'assistant')?.text ?? '';
       const lastPreview = convo.transcript.findLast((e) => e.preview)?.preview;
-      const pending = Object.entries(convo.previews).find(([, shownIn]) => shownIn === convo.turn - 1)?.[0] ?? null;
+      const awaiting = Object.entries(convo.previews).find(([, shownIn]) => shownIn === convo.turn - 1)?.[0] ?? null;
+      const raiseTo = awaiting?.startsWith(RAISE) ? Number(awaiting.slice(RAISE.length)) : null;
+      const pending = raiseTo === null ? awaiting : null;
 
       const call = async (id: string, tool: string, args: any, by: ToolTrace['by']) => {
         const t0 = Date.now();
@@ -118,6 +127,8 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
             ({ body } = await run('set_order_limits', { diet: before.diet, avoid_allergens: before.avoid_allergens, ...(before.max_total ? { max_total: before.max_total } : {}) }));
           }
         }
+        results.push(body);
+        if (tool === 'preview_order') limit.passed = body?.error?.code === 'OVER_LIMIT' ? body.error : null;
         // Every confirmation id is stamped with the turn it was shown in; the gate reads this.
         const issued = body?.confirmation_id ?? body?.error?.confirmation_id;
         if (issued) convo.previews = { [issued]: convo.turn };
@@ -157,6 +168,12 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
       const missing = await facts.notSold(message, user.profile.city);
       if (missing.length) notes.push(`Not sold in ${user.profile.city}: ${missing.join(', ')}`);
 
+      const raiseQuestion = (over: { total: number; max_total: number }) => {
+        convo.previews = { [RAISE + over.total]: convo.turn };
+        return askToRaise(over, language);
+      };
+      const readCart = async () => (await mcp.callTool({ name: 'view_cart', arguments: {} })).structuredContent as unknown as CartView;
+
       // A yes to the preview on screen is carried out by code. No model has to agree, be awake or be in quota.
       let fixedReply = '';
       if (saidYes && pending) {
@@ -168,20 +185,55 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
         else if (code === 'CART_CHANGED' || code === 'CONFIRMATION_EXPIRED') {
           const again = yield* act('preview_order');
           if (again.ok) fixedReply = previewAgain(code === 'CART_CHANGED' ? 'changed' : 'expired', again.body.cart, language);
+          else if (limit.passed) fixedReply = raiseQuestion(limit.passed);
           else notes.push(`The order was NOT placed: ${again.body?.error?.message}`);
         } else notes.push(`The order was NOT placed: ${body?.error?.message}`);
       }
 
-      const cart = (await mcp.callTool({ name: 'view_cart', arguments: {} })).structuredContent as unknown as CartView;
+      /** Previews the cart. When it is above the user's own limit, the reply is the question whether to raise it. */
+      async function* previewOrAsk(): AsyncGenerator<GenieEvent, string> {
+        const { ok, body } = yield* act('preview_order');
+        if (ok) return previewAgain('asked', body.cart, language);
+        if (limit.passed) return raiseQuestion(limit.passed);
+        notes.push(`The preview was refused: ${body?.error?.message}`);
+        return '';
+      }
+      if (raiseTo !== null) {
+        if (saidYes) {
+          yield* act('set_order_limits', { max_total: raiseTo });
+          fixedReply = yield* previewOrAsk();
+        } else notes.push(`You asked whether to raise their limit to ₹${raiseTo}. This is not a plain yes, so the limit stays and the cart is still above it.`);
+      }
+
+      let cart = await readCart();
+      // Where an order is, and stopping it, are facts and a button. Neither needs a model, so neither fails with one.
+      if (!fixedReply && (wantsTracking(message) || (!pending && wantsCancelOrder(message)))) {
+        const { ok, body } = yield* act('track_order');
+        const stop = wantsCancelOrder(message);
+        const over = !ok || ['DELIVERED', 'CANCELLED'].includes(body.status);
+        let order = ok ? body : null;
+        if (!stop) fixedReply = ok ? orderStatus(body, language) : nothingOrdered(language);
+        else if (!over) {
+          const cancelled = body.can_cancel ? yield* act('cancel_order', { order_id: body.order_id }) : null;
+          if (cancelled?.ok) order = cancelled.body;
+          fixedReply = cancelled?.ok ? orderCancelled(body, language) : tooLateToCancel(body, language);
+        }
+        if (fixedReply && order) { entry.order = order; yield { type: 'order', order }; }
+        // They may think the order on screen has gone through.
+        else if (fixedReply && cart.items.length) fixedReply = `${fixedReply} ${yield* previewOrAsk()}`.trim();
+      }
+      // "Make it two" with one dish in the cart: nothing to interpret.
+      const quantity = plainQuantity(message);
+      if (!fixedReply && quantity && cart.items.length === 1) {
+        const { ok, body } = yield* act('update_cart_item', { dish_id: cart.items[0]!.dish_id, quantity });
+        if (ok) { fixedReply = yield* previewOrAsk(); cart = await readCart(); }
+        else notes.push(`The quantity was not changed: ${body?.error?.message}`);
+      }
       const nothingToReferTo = refersBack(message) && !cart.items.length && !convo.messages.length;
       if (nothingToReferTo) notes.push('The user refers to something, but there is no cart and no earlier message. Tools are off this turn: ask one short question about what they would like.');
       // A yes after a failed reply could mean the old order or the unanswered request: show the cart first, then take the yes.
       const unsureYes = saidYes && !pending && convo.transcript.at(-1)?.failed;
-      if (cart.items.length && !fixedReply && (wantsPreview(message) || unsureYes)) {
-        const { ok, body } = yield* act('preview_order');
-        if (ok) fixedReply = previewAgain('asked', body.cart, language);
-        else notes.push(`The preview was refused: ${body?.error?.message}`);
-      }
+      if (cart.items.length && !fixedReply && (wantsPreview(message) || unsureYes)) fixedReply = yield* previewOrAsk();
       const moreHere = Boolean(cart.restaurant) && wantsMoreHere(message);
       if (moreHere && !fixedReply) {
         const { ok } = yield* act('get_menu', { restaurant_id: cart.restaurant!.restaurant_id });
@@ -226,7 +278,12 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
       const offers = pending ? [] : lastOffers(convo.messages);
       if (offers.length) notes.push(`Your last offers: ${offers.map((o, n) => `${n + 1}. ${o.name} [${o.dish_id}] from ${o.restaurant}, ₹${o.price}`).join('; ')}`);
 
-      const instructions = `${SYSTEM}${browsing ? BROWSING : ''}\n\n${stateBlock(user, cart, { pending, notes, language })}`;
+      const state = stateBlock(user, cart, { pending, notes, language });
+      const instructions = `${SYSTEM}${browsing ? BROWSING : ''}\n\n${state}`;
+      const said = [...userMessages(convo.messages).slice(-4), message];
+      const vet = () => factCheck({ messages: history, results, state, said, city: user.profile.city, address: user.profile.address_line, facts });
+      let correction = ''; // set once, after a reply that named something no tool had returned
+      let onScreen = ''; // what the user already saw of that reply
 
       const withoutModel = async function* (gap: string): AsyncGenerator<GenieEvent, boolean> {
         const say = basicLine(language);
@@ -266,7 +323,7 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
         let reply;
         try {
           partial.text = '';
-          reply = yield* oneStep(pool, partial, instructions, history, step === MAX_STEPS - 1 ? {} : tools, stats, signal, issuedNow() ? 2 : MAX_ATTEMPTS);
+          reply = yield* oneStep(pool, partial, instructions + correction, history, step === MAX_STEPS - 1 ? {} : tools, stats, vet(), signal, issuedNow() ? 2 : MAX_ATTEMPTS);
         } catch (err) {
           if (partial.text) entry.text += (entry.text ? '\n\n' : '') + partial.text;
           // Only the closing sentence is missing: the new preview is on screen, so code writes the sentence.
@@ -292,17 +349,48 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
           throw err;
         }
         entry.text += (entry.text && reply.text ? '\n\n' : '') + reply.text;
-        history.push(...reply.messages);
-        if (!reply.calls.length) break;
-        const results: any[] = [];
+        if (reply.madeUp) {
+          const { why } = reply.madeUp;
+          console.warn(`Held back a sentence from ${stats.model}: ${why}`);
+          const trace: ToolTrace = { id: `check-${convo.turn}-${traces.length}`, tool: 'fact_check', args: {}, ok: true, summary: `Held something back: ${why}`, ms: 0, by: 'guardrail' };
+          yield { type: 'tool-start', id: trace.id, tool: trace.tool, args: trace.args };
+          traces.push(trace);
+          yield { type: 'tool-end', trace };
+          if (!reply.calls.length && !correction) {
+            onScreen = reply.text.trim();
+            correction = correct(reply.madeUp, onScreen, Object.keys(tools).length > 0);
+            continue;
+          }
+        }
+        history.push(...(onScreen ? startWith(onScreen, reply.messages) : reply.messages));
+        onScreen = '';
+        if (!reply.calls.length) {
+          if (!reply.madeUp) break;
+          // Twice in a row. The menu speaks for itself: the cards below hold real dishes.
+          const { ok } = yield* act('search_restaurants', cart.limits.max_total ? { max_price: cart.limits.max_total } : {});
+          const text = (entry.text ? '\n\n' : '') + realDishes(ok && candidates.length > 0, language);
+          entry.text += text;
+          yield { type: 'text', delta: text };
+          history.push({ role: 'assistant', content: text.trim() });
+          break;
+        }
+        const answers: any[] = [];
         for (const c of reply.calls) {
           yield { type: 'tool-start', id: c.id, tool: c.name, args: c.input };
           const { trace, body } = await call(c.id, c.name, c.input, 'model');
           stats.toolCalls++;
-          results.push({ type: 'tool-result', toolCallId: c.id, toolName: c.name, output: { type: 'json', value: body ?? null } });
+          answers.push({ type: 'tool-result', toolCallId: c.id, toolName: c.name, output: { type: 'json', value: body ?? null } });
           yield { type: 'tool-end', trace, ...(['preview_order', 'place_order'].includes(c.name) ? { result: entry.order ?? entry.preview } : {}) };
         }
-        history.push({ role: 'tool', content: results });
+        history.push({ role: 'tool', content: answers });
+        // They asked for more, and it passes the limit they set in an earlier message: only they can decide that.
+        if (limit.passed && !limits.max_total && wantsMore(message)) {
+          const text = (entry.text ? '\n\n' : '') + raiseQuestion(limit.passed);
+          entry.text += text;
+          yield { type: 'text', delta: text };
+          history.push({ role: 'assistant', content: text.trim() });
+          break;
+        }
       }
 
       if (!entry.text.trim()) {
@@ -319,8 +407,7 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
       // Whenever Genie asks for a yes, a live preview must be on screen for that yes to count.
       const yesRefused = traces.some((t) => t.tool === 'place_order' && !t.ok);
       if (!entry.order && !issuedNow() && (yesRefused || asksToPlace(entry.text))) {
-        const now = (await mcp.callTool({ name: 'view_cart', arguments: {} })).structuredContent as unknown as CartView;
-        if (now.items.length) yield* act('preview_order');
+        if ((await readCart()).items.length) yield* act('preview_order');
       }
       await remember();
       stats.ms = Date.now() - started - stats.queuedMs;
@@ -332,14 +419,30 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
   }
 
   /** One model call. No tool has run yet when it fails, so trying again or moving to the next model is always safe. */
-  async function* oneStep(pool: ReturnType<typeof modelPool>, partial: { text: string }, instructions: string, messages: ModelMessage[], tools: ToolSet, stats: TurnStats, signal?: AbortSignal, attempts = MAX_ATTEMPTS) {
+  async function* oneStep(pool: ReturnType<typeof modelPool>, partial: { text: string }, instructions: string, messages: ModelMessage[], tools: ToolSet, stats: TurnStats, vet: (sentence: string) => Promise<string | null>, signal?: AbortSignal, attempts = MAX_ATTEMPTS) {
     let lastError: unknown;
     const started = Date.now();
     for (let attempt = 0; attempt < attempts && (!lastError || Date.now() - started < giveUpMs()); attempt++) {
       const { choice, waitedMs, rest } = await pool.take();
       stats.queuedMs += waitedMs;
-      let text = '';
+      let text = ''; // what the user has seen of this reply
+      let held = ''; // the sentence being written, not shown yet
+      let madeUp: MadeUp | null = null;
       const calls: { id: string; name: string; input: any }[] = [];
+      /** Shows each finished sentence that checks out. The rest of a reply leans on the one that does not, so it goes too. */
+      const show = async function* (last = false) {
+        while (held && !madeUp) {
+          const end = sentenceEnd(held) || (last ? held.length : 0);
+          if (!end) return;
+          const sentence = held.slice(0, end);
+          held = held.slice(end);
+          const why = await vet(sentence);
+          if (why) { madeUp = { sentence: sentence.trim(), why }; return; }
+          text += sentence;
+          partial.text = text;
+          yield { type: 'text' as const, delta: sentence };
+        }
+      };
       const stall = new AbortController();
       const timer = setTimeout(() => stall.abort(new Error('no answer in time')), FIRST_TOKEN_MS);
       try {
@@ -349,18 +452,20 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
         });
         for await (const part of result.stream) {
           if (part.type === 'text-delta' || part.type === 'tool-call' || part.type === 'reasoning-delta') clearTimeout(timer);
-          if (part.type === 'text-delta') { text += part.text; partial.text = text; yield { type: 'text' as const, delta: part.text }; }
+          if (part.type === 'text-delta') { held += part.text; yield* show(); }
           else if (part.type === 'tool-call' && !part.invalid) calls.push({ id: part.toolCallId, name: part.toolName, input: part.input });
           else if (part.type === 'error') throw part.error;
           else if (part.type === 'abort') throw stall.signal.reason ?? new Error('aborted');
         }
+        yield* show(true);
         const usage = await result.usage;
         stats.model = choice.id;
         stats.modelCalls++;
         stats.inputTokens += usage.inputTokens ?? 0;
         stats.cachedTokens += usage.inputTokenDetails?.cacheReadTokens ?? 0;
         stats.outputTokens += usage.outputTokens ?? 0;
-        return { text, calls, messages: await result.responseMessages as ModelMessage[] };
+        const written = await result.responseMessages as ModelMessage[];
+        return { text: madeUp ? text.trimEnd() : text, calls, madeUp: madeUp as MadeUp | null, messages: madeUp ? onlyShown(written, text.trim()) : written };
       } catch (err) {
         lastError = err;
         if (signal?.aborted || text) break; // text already on screen: a second try would repeat it
@@ -452,6 +557,29 @@ function whyPicked(history: ModelMessage[], searches: any[], items: { dish_id: s
   searches.forEach(read);
   return items.flatMap((i) => (reasons.has(i.dish_id) ? [{ name: i.name, reasons: reasons.get(i.dish_id)! }] : []));
 }
+
+/** Tells the model what was wrong with its draft. It goes with the instructions, so it never becomes part of the conversation. */
+const correct = (wrong: MadeUp, seen: string, hasTools: boolean) => `
+
+YOUR DRAFT WAS STOPPED
+Twiggy held back this part of your reply: "${wrong.sentence}", because ${wrong.why}.
+${seen ? `The user has already read: "${seen}" Do not repeat it; continue from there.` : 'The user has seen nothing of it.'}
+${hasTools ? 'Call search_restaurants now to see what really exists, then offer one or two of those dishes by name, restaurant and price.' : 'Ask one short question about what they would like, and name no dish.'}`;
+
+type Parts = Extract<ModelMessage, { role: 'assistant' }>['content'];
+const parts = (content: Parts) => (typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content);
+/** The model's own record of its reply, without the words that were held back. */
+function onlyShown(messages: ModelMessage[], shown: string): ModelMessage[] {
+  return messages.flatMap((m): ModelMessage[] => {
+    if (m.role !== 'assistant') return [m];
+    const content = [...(shown ? [{ type: 'text' as const, text: shown }] : []), ...parts(m.content).filter((p) => p.type !== 'text')];
+    return content.some((p) => p.type !== 'reasoning') ? [{ ...m, content }] : [];
+  });
+}
+/** Joins words that were already on screen to the reply that continues them. */
+const startWith = (seen: string, [first, ...rest]: ModelMessage[]): ModelMessage[] => (first?.role === 'assistant'
+  ? [{ ...first, content: [{ type: 'text', text: seen }, ...parts(first.content)] }, ...rest]
+  : [{ role: 'assistant', content: seen }, ...(first ? [first] : []), ...rest]);
 
 const userMessages = (messages: ModelMessage[]) => messages.flatMap((m) => (m.role === 'user' && typeof m.content === 'string' ? [m.content] : []));
 

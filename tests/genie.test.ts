@@ -271,7 +271,7 @@ it('shows why a dish was picked, from the search result and not from the model',
 });
 
 it('tells the model which foods are on no menu, so it cannot make up facts about them', async () => {
-  const { model, prompts } = scriptedModel([{ text: 'ok' }, { text: 'ok' }, { text: 'ok' }]);
+  const { model, prompts } = scriptedModel([{ text: 'ok' }, { text: 'ok' }, { text: 'ok' }, { text: 'ok' }]);
   app = await boot([model]);
   const pune = await evalToken(app, { city: 'Pune' });
   await chat(app, pune, 'pav bhaji and pizza please');
@@ -280,6 +280,8 @@ it('tells the model which foods are on no menu, so it cannot make up facts about
   expect(prompts[1]).toContain('Not sold in Pune: biryani');
   await chat(app, await evalToken(app), 'एक पिज़्ज़ा और मसाला डोसा');
   expect(prompts[2]).toContain('Not sold in Bengaluru: pizza');
+  await chat(app, await evalToken(app), 'something from Chaat Hub 1'); // a restaurant's name is not a food
+  expect(prompts[3]).not.toContain('Not sold in Bengaluru:');
 });
 
 it('says when the daily limit resets instead of retrying for hours', async () => {

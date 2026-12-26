@@ -13,9 +13,10 @@ export function Bill({ cart, onCart, active, onOrdered, onMore }: { cart: Cart |
   const [note, setNote] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState<{ total: number; max_total: number } | null>(null); // above the limit the user gave Genie for this order
   // A preview is for one exact cart. Any change, from anywhere, sends the user back to the cart.
   const contents = JSON.stringify([cart?.items.map((i) => [i.dish_id, i.quantity]), cart?.limits]);
-  useEffect(() => { setPreview(null); }, [contents]);
+  useEffect(() => { setPreview(null); setOver(null); }, [contents]);
   if (!cart) return null;
 
   const attempt = async (work: () => Promise<void>) => {
@@ -24,7 +25,16 @@ export function Bill({ cart, onCart, active, onOrdered, onMore }: { cart: Cart |
     setBusy(false);
   };
   const set = (id: string, quantity: number) => attempt(async () => onCart(await api<Cart>(`/cart/items/${id}`, 'PATCH', { quantity })));
-  const review = () => attempt(async () => setPreview(await api<Preview>('/orders/preview', 'POST', {})));
+  const review = () => attempt(async () => {
+    try { setPreview(await api<Preview>('/orders/preview', 'POST', {})); } catch (e) {
+      if (!(e instanceof ApiError) || e.code !== 'OVER_LIMIT') throw e;
+      setOver(e.details);
+    }
+  });
+  const raise = () => attempt(async () => {
+    onCart(await api<Cart>('/cart/limits', 'PUT', { max_total: over!.total }));
+    setPreview(await api<Preview>('/orders/preview', 'POST', {}));
+  });
   const place = () => attempt(async () => {
     try {
       await api<Order>('/orders', 'POST', { confirmation_id: preview!.confirmation_id });
@@ -81,7 +91,12 @@ export function Bill({ cart, onCart, active, onOrdered, onMore }: { cart: Cart |
               </div>
             ) : (
               <>
-                <button className="primary" disabled={busy} onClick={review}>Order</button>
+                {over ? (
+                  <div className="other-place" role="alert">
+                    <span>{rupees(over.total)} is above the {rupees(over.max_total)} you set for this order.</span>
+                    <span className="other-place-actions"><button className="primary" disabled={busy} onClick={raise}>Raise it to {rupees(over.total)}</button><button disabled={busy} onClick={() => setOver(null)}>Keep my limit</button></span>
+                  </div>
+                ) : <button className="primary" disabled={busy} onClick={review}>Order</button>}
                 <div className="bill-actions"><button className="link" disabled={busy} onClick={share}>Order with friends</button><button className="link" disabled={busy} onClick={() => attempt(async () => onCart(await api<Cart>('/cart', 'DELETE')))}>Clear cart</button></div>
               </>
             )}

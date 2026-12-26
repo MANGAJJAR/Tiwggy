@@ -111,6 +111,7 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
             ...(e.trace.tool === 'place_order' && e.trace.ok ? { order: e.result, preview: undefined } : e.result ? { preview: e.result } : {}),
           }));
         } else if (e.type === 'options') update((x) => ({ ...x, options: e.options }));
+        else if (e.type === 'order') { update((x) => ({ ...x, order: e.order })); setOrders((all) => ({ ...all, [e.order.order_id]: e.order })); }
         else if (e.type === 'error') setError(e.message);
       });
       if (aloudRef.current) speak(reply);
@@ -118,6 +119,9 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
     setBusy(false);
     void refreshCart();
   }
+
+  /** The button on an order in the chat. It names the order, so no model has to work out which one is meant. */
+  const cancel = (order: Order) => void api(`/orders/${order.order_id}/cancel`, 'POST', {}).then(refreshOrders, (e) => setError((e as Error).message));
 
   /** The newest order still on its way, shown under the cart. */
   const active = Object.values(orders).filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED').sort((a, b) => b.placed_at.localeCompare(a.placed_at))[0];
@@ -141,7 +145,7 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
           </div>
         </nav>
       </header>
-      <Chat me={me} entries={shown} busy={busy} error={error} onSay={say} needsKey={needsKey} onAddKey={() => setDialog('key')} cart={cart} onCart={setCart}>
+      <Chat me={me} entries={shown} busy={busy} error={error} onSay={say} onCancel={cancel} needsKey={needsKey} onAddKey={() => setDialog('key')} cart={cart} onCart={setCart}>
         {asks.map((a) => <ApprovalCard key={a.id} ask={a} onDone={(approved) => { void refreshAsks(); void refreshCart(); void refreshOrders().then(() => { if (approved) setDialog('orders'); }); }} />)}
       </Chat>
       <aside className={`leaf ${billOpen ? 'open' : ''} ${cart?.item_count || active ? '' : 'idle'}`}>

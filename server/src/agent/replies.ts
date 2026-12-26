@@ -33,6 +33,46 @@ export function previewAgain(reason: 'changed' | 'expired' | 'asked', cart: { it
   return `${why}${what} from ${from}, ₹${cart.total}, in about ${cart.eta_minutes} minutes. Shall I place this order?`;
 }
 
+/** The user asked for more than the most they said they would pay. Only their yes changes that. */
+export function askToRaise(o: { total: number; max_total: number }, language: Language): string {
+  if (language === 'Hindi') return `यह ₹${o.total} हो जाता है, जो इस ऑर्डर के लिए आपकी ₹${o.max_total} की लिमिट से ज़्यादा है। क्या मैं लिमिट ₹${o.total} कर दूँ?`;
+  if (language === 'Hinglish') return `Yeh ₹${o.total} ho jaata hai, aapki ₹${o.max_total} ki limit se zyada. Kya main limit ₹${o.total} kar doon?`;
+  return `That comes to ₹${o.total}, above the ₹${o.max_total} you set for this order. Shall I raise your limit to ₹${o.total}?`;
+}
+
+interface Tracked { status: string; restaurant: string; minutes_remaining: number }
+export function orderStatus(o: Tracked, language: Language): string {
+  const r = o.restaurant, over = o.status === 'DELIVERED' || o.status === 'CANCELLED';
+  const line: Record<Language, Record<string, string>> = {
+    English: {
+      PLACED: `Your order is placed. ${r} has not accepted it yet.`, ACCEPTED: `${r} has accepted your order.`, PREPARING: `${r} is cooking your order.`,
+      OUT_FOR_DELIVERY: `Your order from ${r} is on its way.`, DELIVERED: `Your last order, from ${r}, was delivered.`, CANCELLED: `Your last order, from ${r}, was cancelled.`,
+    },
+    Hinglish: {
+      PLACED: `Aapka order ho gaya hai. ${r} ne abhi accept nahi kiya hai.`, ACCEPTED: `${r} ne aapka order accept kar liya hai.`, PREPARING: `${r} aapka order bana raha hai.`,
+      OUT_FOR_DELIVERY: `${r} se aapka order raste mein hai.`, DELIVERED: `${r} se aapka pichla order pahunch chuka hai.`, CANCELLED: `${r} ka aapka pichla order cancel ho gaya tha.`,
+    },
+    Hindi: {
+      PLACED: `आपका ऑर्डर हो गया है। ${r} ने अभी स्वीकार नहीं किया है।`, ACCEPTED: `${r} ने आपका ऑर्डर स्वीकार कर लिया है।`, PREPARING: `${r} आपका ऑर्डर बना रहा है।`,
+      OUT_FOR_DELIVERY: `${r} से आपका ऑर्डर रास्ते में है।`, DELIVERED: `${r} से आपका पिछला ऑर्डर पहुँच चुका है।`, CANCELLED: `${r} का आपका पिछला ऑर्डर रद्द हो गया था।`,
+    },
+  };
+  const left = { English: `About ${o.minutes_remaining} minutes to go.`, Hinglish: `Lagbhag ${o.minutes_remaining} minute aur.`, Hindi: `लगभग ${o.minutes_remaining} मिनट और।` }[language];
+  return over ? line[language][o.status]! : `${line[language][o.status]} ${left}`;
+}
+export const nothingOrdered = (language: Language) => ({ English: 'You have not ordered anything yet.', Hinglish: 'Aapne abhi tak kuch order nahi kiya hai.', Hindi: 'आपने अभी तक कुछ ऑर्डर नहीं किया है।' })[language];
+export const orderCancelled = (o: Tracked, language: Language) => ({
+  English: `Your order from ${o.restaurant} is cancelled.`, Hinglish: `${o.restaurant} ka aapka order cancel ho gaya hai.`, Hindi: `${o.restaurant} का आपका ऑर्डर रद्द हो गया है।`,
+})[language];
+export const tooLateToCancel = (o: Tracked, language: Language) => `${orderStatus(o, language)} ${{
+  English: 'It can no longer be cancelled.', Hinglish: 'Ab ise cancel nahi kiya ja sakta.', Hindi: 'अब इसे रद्द नहीं किया जा सकता।',
+}[language]}`;
+
+/** Said when the model offered food that does not exist twice in a row: the cards below show what does. */
+export const realDishes = (found: boolean, language: Language) => (found
+  ? { English: 'These are really on the menu and fit you. Add what you like.', Hinglish: 'Yeh sab sach mein menu par hai aur aapke liye theek hai. Jo pasand ho add karein.', Hindi: 'ये सब सच में मेनू पर हैं और आपके लिए ठीक हैं। जो पसंद हो जोड़ें।' }
+  : { English: 'Nothing that fits you is open right now.', Hinglish: 'Abhi aapke liye kuch khula nahi hai.', Hindi: 'अभी आपके लिए कुछ खुला नहीं है।' })[language];
+
 export function everyDish(count: number, city: string, language: Language): string {
   if (language === 'Hindi') return `${city} में अभी आपके लिए ${count} तरह की डिश हैं, दाम के साथ। जो पसंद हो कार्ट में जोड़ें, फिर कार्ट से ऑर्डर करें।`;
   if (language === 'Hinglish') return `${city} mein abhi aapke liye ${count} tarah ki dishes hain, price ke saath. Jo pasand ho cart mein add karein, phir cart se order karein.`;

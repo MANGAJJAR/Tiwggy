@@ -101,6 +101,35 @@ export function mayRaiseLimit(message: string, newMax: number, lastReply: string
   return (newMax > 0 && amounts.includes(newMax)) || RAISES_LIMIT.test(message) || (isPlainYes(message) && /\b(?:limit|budget)\b|लिमिट|बजट/iu.test(lastReply));
 }
 
+const COUNT: Record<string, number> = { one: 1, ek: 1, two: 2, do: 2, three: 3, teen: 3, four: 4, char: 4, five: 5, paanch: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const PLAIN_QUANTITY = /^\s*(?:(?:please|ok(?:ay)?|yes|haa?n)[\s,]+)?(?:but\s+)?(?:make (?:it|that)|isko|ise)\s+(\p{L}+|\d{1,2})(?:\s+(?:plates?|portions?|please|pls|kar ?do|kar ?dijiye|karo))*\s*[.!]?\s*$/iu;
+/** "Make it two" and nothing more. With one dish in the cart there is nothing to interpret, so code does it. */
+export function plainQuantity(message: string): number | null {
+  const word = PLAIN_QUANTITY.exec(message)?.[1]?.toLowerCase();
+  const n = word === undefined ? NaN : COUNT[word] ?? Number(word);
+  return Number.isInteger(n) && n >= 1 && n <= 20 ? n : null;
+}
+
+const WANTS_MORE = /\b(?:one|two|three|four|five|\d+|another|some) more\b|\banother\b|\bdouble\b|\bmake (?:it|that|them) (?:two|three|four|five|six|seven|eight|nine|ten|\d+)\b|\b(?:add|also|as well|bhi)\b|\bek aur\b|\baur (?:ek|do|teen)\b|और (?:एक|दो)|(?<![\p{L}\p{M}])भी(?![\p{L}\p{M}])|ऐड|जोड/iu;
+/** They want more food, so passing their own limit is worth a question. For a swap the answer is a cheaper dish instead. */
+export const wantsMore = (message: string) => WANTS_MORE.test(message.normalize('NFC')) && !/\b(?:instead|swap|change|replace|remove|badal|hata)\b|बदल|हटा/iu.test(message);
+
+const MY_ORDER = String.raw`(?:(?:my|the|our)\s+)?(?:last\s+|latest\s+|current\s+)?(?:order|food|delivery)`;
+const TRACKS = new RegExp(String.raw`^\s*(?:(?:please|hey|genie|so|and|ok)[\s,]+)*(?:${[
+  String.raw`(?:where(?:['’]?s|\s+is)?|track|check(?:\s+on)?|status\s+of|what(?:['’]?s|\s+is)\s+the\s+(?:status|eta)\s+of)\s+${MY_ORDER}(?:\s+status)?(?:\s+(?:right\s+)?now)?`,
+  String.raw`${MY_ORDER}\s+status`,
+  String.raw`(?:when\s+(?:will|does|is)|how\s+(?:long|much\s+longer)(?:\s+(?:for|until|till|will|before))?)\s+${MY_ORDER}(?:\s+(?:be|gets?|take|to|arrives?|arriving|comes?|coming|here|home|there|reach(?:es)?|delivered|now))*`,
+  String.raw`(?:mera\s+|meri\s+)?(?:order|khana|delivery)\s+(?:abhi\s+)?(?:kahan|kaha|kidhar|kab|kitni\s+der)(?:\s+\p{L}+){0,4}`,
+  String.raw`(?:kahan|kaha|kidhar)\s+(?:hai|h)\s+(?:mera\s+)?(?:order|khana)`,
+  String.raw`(?:मेरा\s+|मेरे\s+)?(?:ऑर्डर|आर्डर|खाना)\s+(?:अभी\s+)?(?:कहाँ|कहां|कब|कितनी\s+देर)(?:\s+[\p{L}\p{M}]+){0,4}`,
+].join('|')})\s*(?:please)?\s*[?.!।]*\s*$`, 'iu');
+/** "Where is my order?" and nothing more. */
+export const wantsTracking = (message: string) => TRACKS.test(message.normalize('NFC'));
+
+const CANCELS = /^\s*(?:please\s+)?(?:cancel\s+(?:my\s+|the\s+|this\s+|that\s+)?(?:last\s+|latest\s+|current\s+)?order(?:\s+please)?|(?:mera\s+|yeh?\s+)?order\s+cancel(?:\s+(?:kar\s?(?:do|dijiye|dein|den)|karo|please))?|(?:मेरा\s+|यह\s+|ये\s+)?(?:ऑर्डर|आर्डर)\s+(?:कैंसल|कैंसिल|रद्द)(?:\s+(?:कर\s?(?:दो|दीजिए|दीजिये|दें)|करो))?)\s*[.!।]*\s*$/iu;
+/** What the Cancel button sends, or the same in the user's words. */
+export const wantsCancelOrder = (message: string) => CANCELS.test(message.normalize('NFC'));
+
 const REFERS_BACK = /^\s*(please\s+)?(make (it|that|them)|same( again| one)?\b|double (it|that)|swap (it|that|the)|change (it|that|the)|remove (it|that|the)|add (one|two|another|some) more|one more|(one|two|three|\d+) more|ek aur|isko|usko)/iu;
 /** "make it two" with nothing to refer to. */
 export const refersBack = (message: string) => REFERS_BACK.test(message);
