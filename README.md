@@ -173,7 +173,7 @@ Full transcripts with every tool call: [evals/results/latest.json](evals/results
 
 ## Deploy
 
-**Vercel** (`vercel.json`). Import this repository and deploy on the free plan. The pages work at once, but ordering needs one shared database: Vercel runs several copies of the server, and without it a request can land on a copy that has never seen the user. Measured on the live site with no database, only 14 of 25 orders finished, made one at a time. So before sharing the link:
+**Vercel** (`vercel.json`). Import this repository and deploy on the free plan. The pages work at once, but ordering needs one shared database: Vercel runs several copies of the server, and without it a request can land on a copy that has never seen the user. Measured on the live site: with no database only 14 of 25 orders finished, made one at a time; with Neon connected, 25 of 25 did, and so did 15 of 15 made at the same moment. So before sharing the link:
 
 1. **Storage**: create a Neon Postgres database, region Singapore, and connect it. That sets `DATABASE_URL`.
 2. **Settings, Environment Variables**: add `GOOGLE_API_KEY` to switch Genie's AI on. Without it, visitors can add their own key.
