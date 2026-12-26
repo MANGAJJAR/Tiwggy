@@ -66,7 +66,13 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
 
   const [asks, setAsks] = useState<Approval[]>([]);
   const refreshAsks = useCallback(() => api<Approval[]>('/approvals').then(setAsks, () => {}), []);
-  const refreshCart = useCallback(() => api<Cart>('/cart').then(setCart, () => {}), []);
+  // Answers can arrive out of order, and a late one must not bring back a cart that has already been ordered.
+  const cartVersion = useRef(0);
+  const showCart = useCallback((c: Cart) => { cartVersion.current++; setCart(c); }, []);
+  const refreshCart = useCallback(() => {
+    const version = ++cartVersion.current;
+    return api<Cart>('/cart').then((c) => { if (version === cartVersion.current) setCart(c); }, () => {});
+  }, []);
   const refreshOrders = useCallback(() => api<Order[]>('/orders').then((list) => setOrders(Object.fromEntries(list.map((o) => [o.order_id, o]))), () => {}), []);
   useEffect(() => {
     void refreshCart(); void refreshOrders(); void refreshAsks();
@@ -110,6 +116,8 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
             ...x, tools: x.tools!.map((t) => (t.id === e.trace.id ? e.trace : t)),
             ...(e.trace.tool === 'place_order' && e.trace.ok ? { order: e.result, preview: undefined } : e.result ? { preview: e.result } : {}),
           }));
+          // Without a connection that pushes changes, this fills the plate while Genie is still writing.
+          if (!meta.live && ['add_to_cart', 'update_cart_item', 'clear_cart', 'place_order'].includes(e.trace.tool)) void refreshCart();
         } else if (e.type === 'options') update((x) => ({ ...x, options: e.options }));
         else if (e.type === 'order') { update((x) => ({ ...x, order: e.order })); setOrders((all) => ({ ...all, [e.order.order_id]: e.order })); }
         else if (e.type === 'error') setError(e.message);
@@ -118,6 +126,7 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
     } catch (e) { setError((e as Error).message); }
     setBusy(false);
     void refreshCart();
+    if (!meta.live) void refreshOrders();
   }
 
   /** The button on an order in the chat. It names the order, so no model has to work out which one is meant. */
@@ -145,14 +154,14 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
           </div>
         </nav>
       </header>
-      <Chat me={me} entries={shown} busy={busy} error={error} onSay={say} onCancel={cancel} needsKey={needsKey} onAddKey={() => setDialog('key')} cart={cart} onCart={setCart}>
+      <Chat me={me} entries={shown} busy={busy} error={error} onSay={say} onCancel={cancel} needsKey={needsKey} onAddKey={() => setDialog('key')} cart={cart} onCart={showCart}>
         {asks.map((a) => <ApprovalCard key={a.id} ask={a} onDone={(approved) => { void refreshAsks(); void refreshCart(); void refreshOrders().then(() => { if (approved) setDialog('orders'); }); }} />)}
       </Chat>
       <aside className={`leaf ${billOpen ? 'open' : ''} ${cart?.item_count || active ? '' : 'idle'}`}>
         <button className="leaf-handle" aria-expanded={billOpen} onClick={() => setBillOpen(!billOpen)}><span>{cart?.item_count ? `${cart.item_count} in cart, ${rupees(cart.total)}` : active ? 'Your order is on its way' : 'Cart is empty'}</span><span>{billOpen ? 'Close' : cart?.item_count ? 'View cart' : 'Track it'}</span></button>
-        <Bill cart={cart} onCart={setCart} active={active} onMore={!busy ? () => void say('Show me more from here') : undefined} onOrdered={() => { void refreshCart(); void refreshOrders(); }} />
+        <Bill cart={cart} onCart={showCart} active={active} onMore={!busy ? () => void say('Show me more from here') : undefined} onOrdered={() => { void refreshCart(); void refreshOrders(); }} />
       </aside>
-      {dialog === 'orders' && <OrdersDialog orders={Object.values(orders).sort((a, b) => b.placed_at.localeCompare(a.placed_at))} cart={cart} busy={busy} onCart={setCart} onReview={() => setBillOpen(true)} onClose={() => setDialog(null)} />}
+      {dialog === 'orders' && <OrdersDialog orders={Object.values(orders).sort((a, b) => b.placed_at.localeCompare(a.placed_at))} cart={cart} busy={busy} onCart={showCart} onReview={() => setBillOpen(true)} onClose={() => setDialog(null)} />}
       {dialog === 'profile' && <ProfileDialog me={me} meta={meta} onClose={() => setDialog(null)} onSaved={(m) => { setMe(m); void refreshCart(); }} />}
       {dialog === 'key' && <AiKeyDialog current={aiKey} hasServerKey={meta.genie} onChange={(k) => { setAiKey(k); setError(''); }} onClose={() => setDialog(null)} />}
       {dialog === 'connect' && <ConnectDialog onClose={() => setDialog(null)} />}
