@@ -4,6 +4,7 @@ What changed in each upload, newest first.
 
 ## 26 December 2026
 
+- **New README:** it opens with a recording of a real order, then shows where each point of the brief is, how to get a test token and how to connect an assistant. The story of all nine eval runs moved to [evals/README.md](evals/README.md).
 - **Genie can no longer invent food:** it once offered "nut laddu from Urban Platter for ₹249", which does not exist. Now every sentence is checked against the real menus before you see it.
 - **"Make it two" above your limit:** Genie asks if it should raise the limit, and the cart has a button for it.
 - **Search no longer mixes up food and restaurant names:** "dosa" in Delhi used to find pav bhaji, because it is sold at "Dosa Cafe 21". "Non veg" now finds meat and fish. A check of every cuisine and 33 everyday words in all six cities now matches the raw data.
