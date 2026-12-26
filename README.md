@@ -33,7 +33,7 @@ npm start                 # http://localhost:8787
 
 The API and the MCP server work without a model key; only Genie's chat needs one.
 
-**Try the demo** on the first screen opens a fresh guest account (vegetarian, peanut allergy, ₹500 budget, Bengaluru) without signing up. A recovery code, shown once at sign-up, lets people reset a forgotten password without an email service. Every order preview says why the dish was picked and lists the rules the server has just checked.
+**Try the demo** on the first screen opens a fresh guest account (vegetarian, peanut allergy, ₹2,000 budget, Bengaluru) without signing up. A recovery code, shown once at sign-up, lets people reset a forgotten password without an email service. Every order preview says why the dish was picked and lists the rules the server has just checked.
 
 | Command | What it does |
 | --- | --- |

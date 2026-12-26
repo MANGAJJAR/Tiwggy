@@ -54,7 +54,7 @@ function PreviewCard({ preview, live, onSay }: { preview: Preview; live: boolean
 function suggestions(me: Me): string[] {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' }).format(new Date()));
   const { diet, budget } = me.profile;
-  const cap = budget ?? 300;
+  const cap = Math.min(budget ?? 300, 500); // a budget can cover several dishes; an example is about one meal
   const meal = hour >= 5 && hour < 11 ? 'Idli or dosa for breakfast' : hour < 16 && hour >= 11 ? `A filling lunch under ₹${cap}` : hour < 19 && hour >= 16 ? 'Chaat for the evening' : hour < 23 && hour >= 19 ? `Dinner for two under ₹${cap * 2}` : 'Something light, it is late';
   return [meal, diet === 'jain' ? 'Light Jain food' : diet === 'nonveg' ? 'Chicken biryani for two' : 'Something spicy with paneer', 'Kuch meetha, 200 ke andar', 'My usual'];
 }

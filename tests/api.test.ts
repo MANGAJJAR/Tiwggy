@@ -164,7 +164,7 @@ it('opens a separate demo account for every visitor', async () => {
   const open = async () => ({ Cookie: (await send('/api/auth/demo', {})).headers.get('set-cookie')!.split(';')[0]! });
   const [a, b] = [await open(), await open()];
   const me: any = await (await fetch(`${app.url}/api/me`, { headers: a })).json();
-  expect(me).toMatchObject({ name: 'Guest', profile: { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 500 } });
+  expect(me).toMatchObject({ name: 'Guest', profile: { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 2000 } });
   expect((await send('/api/cart/items', { dish_id: 'D0001' }, a)).status).toBe(200);
   expect(((await (await fetch(`${app.url}/api/cart`, { headers: b })).json()) as any).items).toEqual([]);
 });

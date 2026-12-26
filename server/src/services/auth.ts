@@ -140,7 +140,7 @@ export function authService(db: Db) {
 
     /** One click, no form: a fresh account per visitor, so people trying the demo never see each other's cart. */
     async demoUser() {
-      const profile = toProfile({ diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 500, address_line: '100 Feet Road, Indiranagar' });
+      const profile = toProfile({ diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 2000, address_line: '100 Feet Road, Indiranagar' });
       return db.tx(async (q) => issueToken(await insertUser(q, { email: null, name: 'Guest', passwordHash: null }, profile), 'session', 'demo', q));
     },
 

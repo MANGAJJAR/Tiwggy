@@ -143,7 +143,7 @@ export function Welcome({ meta, onDone }: { meta: Meta; onDone: () => void }) {
           {mode === 'reset' && <button type="button" className="link" onClick={() => go('login')}>Back to sign in</button>}
           {(mode === 'plate' || mode === 'login') && (
             <div className="demo">
-              <div><h3>Just looking?</h3><p className="hint">Order as a guest: vegetarian, no peanuts, ₹500 budget.</p></div>
+              <div><h3>Just looking?</h3><p className="hint">Order as a guest: vegetarian, no peanuts, ₹2,000 budget.</p></div>
               <button type="button" className="dark" disabled={busy} onClick={demo}>Try the demo</button>
             </div>
           )}
