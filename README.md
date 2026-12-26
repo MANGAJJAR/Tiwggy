@@ -12,6 +12,8 @@ Three pieces in one TypeScript service:
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains the design and the reasons behind it.
 
+See [UPDATES.md](UPDATES.md) for what changed in each upload.
+
 ## See it in two minutes
 
 1. **[Release a rogue AI](https://tiwggy.vercel.app/rogue).** A hostile assistant gets a real key to a real account and makes 14 attacks on the live server: peanuts for someone allergic, an invented approval, one yes for ten dishes, the "pre-approved" order hidden in a restaurant's description. You see each attempt and the server's own answer. Whether one got in is read from the database. No AI key needed.
