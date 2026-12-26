@@ -53,13 +53,13 @@ The [rogue AI test](https://tiwggy.vercel.app/rogue) attacks the live server thr
 | **M3** MCP server | All 8 tools from the brief and 6 more, each with typed inputs and outputs. `place_order` fails without a valid, unexpired id from `preview_order` | [tools.ts](server/src/mcp/tools.ts) |
 | **M4** Agent | Edits over several turns, one question when a request is vague, and a preview and a yes before every order | [genie.ts](server/src/agent/genie.ts) |
 | **M5** Guardrails in code | Diet, allergens, spending limits, a second yes above ₹2,000, and restaurant descriptions that never reach a model | [food.ts](server/src/domain/food.ts), [cart.ts](server/src/services/cart.ts) |
-| **M6** Evals | All 40 sample intents and 26 harder tasks, end to end with a live model | [run.ts](evals/run.ts), [results](#evals) |
+| **M6** Evals | All 40 sample intents and 27 harder tasks, end to end with a live model | [run.ts](evals/run.ts), [results](#evals) |
 | **G1** Streaming with a trace | Every tool call shows as a readable line while the reply streams | [Chat.tsx](web/src/Chat.tsx) |
 | **G2** Preference memory | "My usual", Order again, and suggestions that know your past orders | [suggest.ts](server/src/services/suggest.ts) |
 | **G3** Live tracking in the chat | Pushed over SSE. On Vercel the page asks every six seconds instead | [events.ts](server/src/events.ts) |
 | **Bonus** | Voice in and out, Hindi and Hinglish, group orders from a shared link, suggestions by weather and time of day | [voice.ts](web/src/voice.ts), [words.ts](server/src/domain/words.ts), [Group.tsx](web/src/Group.tsx), [weather.ts](server/src/services/weather.ts) |
 
-246 automated tests run on every push. A second job builds the Docker image, starts it and lets the rogue AI attack it.
+255 automated tests run on every push. A second job builds the Docker image, starts it and lets the rogue AI attack it.
 
 ## Get a test token
 
@@ -176,15 +176,16 @@ Run on 2026-12-26 with `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemma-
 Failed: 14 "a vegetarian dinner without dairy under 350" (Genie could not reach its AI model. Nothing was ordered. Try again, or type just a dish name, such as "masala dosa", which works without AI.).
 <!-- eval:end -->
 
-The failure was an outage, and the same task passed when it ran again. Reading the conversations also found one weak reply that had passed. The scorer now fails replies like it, which would make this run 38 of 40. The tasks touched by the fixes since then were run again and passed, 9 of 9, but there has been no full run since.
+The failure was an outage, and the same task passed when it ran again. Two replies passed that should not have: one asked the customer for a suggestion, and one called food "completely safe". The scorer now fails both, which would make this run 38 of 40 and 25 of 26. The tasks touched by the fixes since then were run again and pass, but there has been no full run on the final version: a tenth stopped halfway, when the day's free AI limit ran out.
 
-**The scores alone were not enough.** Three failures that changed the code:
+**The scores alone were not enough.** Four failures that changed the code:
 
 | What happened | What changed |
 | --- | --- |
 | The first run scored 40 of 40. The conversations were weaker than that | A stricter scorer. The same run now counts as 28 of 40 |
 | Asked for "a dessert under 150", the model raised the limit to ₹400 by itself and a ₹399 thali was ordered | Only the user's own words can raise a limit, and code checks them |
 | Right after a run that passed 63 of 64, Genie offered "nut laddu from Urban Platter for ₹249" on the live site. It does not exist | Code checks every sentence before it is shown |
+| Asked "is it safe for my peanut allergy?", Genie said "completely safe". Five runs hold the same promise, and all had passed | Genie says what the menu lists. Code rewords a promise, and the scorer fails it |
 
 [All nine runs](evals/README.md), with what failed in each, why, and what changed.
 

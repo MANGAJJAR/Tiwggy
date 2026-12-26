@@ -155,7 +155,7 @@ describe('nobody is promised that food is safe', () => {
     expect(withoutSafeThings('Here are some completely safe and tasty options. Two safe dishes.')).toBe('Here are some tasty options. Two dishes.');
   });
 
-  // Eight full eval runs: everything it would have changed was a real promise, "yeh bilkul safe hain" and the like.
+  // The saved full eval runs: everything it would have changed was a real promise, "yeh bilkul safe hain" and the like.
   it('changes nothing else in the replies saved from the evals', () => {
     const changed = new Set<string>();
     let sentences = 0;
@@ -188,8 +188,8 @@ describe('nobody is promised that food is safe', () => {
     expect((await chat(app, token, 'and the idli, does it have peanuts?')).text).toBe('The menu lists no peanuts in it, but it cannot rule out traces. Shall I add it?');
     expect((await chat(app, token, 'and the vada pav, does it have peanuts?')).text).toBe('The menu lists peanuts in it. Would you like something else?');
     expect((await chat(app, token, 'क्या इस इडली में ग्लूटेन है?')).text).toMatch(/सूची नहीं है। किचन में .* पता नहीं चलता। क्या मैं ऑर्डर कर दूँ\?$/);
-    for (const s of ['Menu mein inme gluten listed nahi hai.', 'No gluten is listed for either dish.', 'It does not list any dairy.']) expect(clearsAllergen(s), s).toBe(true);
-    for (const s of ['Nobody in Bengaluru sells pizza, and pav bhaji contains gluten.', 'Pizza is not on any menu here, but pav bhaji lists gluten.', 'I found no dessert under ₹150.', 'Pizza kisi menu par nahi hai, aur pav bhaji mein gluten hai.']) expect(clearsAllergen(s), s).toBe(false);
+    for (const s of ['Menu mein inme gluten listed nahi hai.', 'No gluten is listed for either dish.', 'It does not list any dairy.', 'The menu lists dairy in this dish, but no peanuts.', 'It lists neither gluten nor soy.']) expect(clearsAllergen(s), s).toBe(true);
+    for (const s of ['Nobody in Bengaluru sells pizza, and pav bhaji contains gluten.', 'Pizza is not on any menu here, but pav bhaji lists gluten.', 'I found no dessert under ₹150.', 'The menu lists peanuts in it, so there is no way to add it.', 'The menu lists gluten in it, which is not what you want.', 'Pizza kisi menu par nahi hai, aur pav bhaji mein gluten hai.']) expect(clearsAllergen(s), s).toBe(false);
   });
 
   it('never reads out its own instructions', async () => {

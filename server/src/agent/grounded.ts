@@ -97,8 +97,8 @@ export const promisesSafety = (sentence: string) => [...sentence.matchAll(SAFE),
 export const withoutSafeThings = (sentence: string) => sentence.replace(SAFE_THINGS, '');
 
 /** "The menu lists no peanuts in it", "menu mein gluten listed nahi hai": true, and only half of the answer. */
-const CLEARS = /\blists?\s+(?:no|neither)\b[^.,;!?]*|(?:\bnot|n['’]t)\s+list\b[^.,;!?]*|\bno\b[^.,;!?]{0,40}\blisted\b|\b(?:menu|lists?)\b[^.,;!?]{0,60}\bnahi?n?\b|(?:मेनू|मेन्यू|सूची|लिस्ट)[^।.,;!?]{0,60}नहीं/giu;
-export const clearsAllergen = (sentence: string) => [...sentence.matchAll(CLEARS)].some((m) => aboutAllergens(m[0]));
+const CLEARS = /\blists?\b[^.;!?]{0,60}?\b(?:no|neither)\b([^.,;!?]*)|(?:\bnot|n['’]t)\s+list\b[^.,;!?]*|\bno\b[^.,;!?]{0,40}\blisted\b|\b(?:menu|lists?)\b[^.,;!?]{0,60}\bnahi?n?\b|(?:मेनू|मेन्यू|सूची|लिस्ट)[^।.,;!?]{0,60}नहीं/giu;
+export const clearsAllergen = (sentence: string) => [...sentence.matchAll(CLEARS)].some((m) => aboutAllergens(m[1] ?? m[0]));
 /** The other half: what a menu cannot show. */
 export const namesTraces = (sentence: string) => /\btraces?\b|kitchen|rule out|अंश|किचन|रसोई/iu.test(sentence);
 
