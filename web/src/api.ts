@@ -20,7 +20,7 @@ export interface OptionGroup { title: string; by: 'restaurant' | 'cuisine'; rest
 export interface Idea { kind: string; title: string; reason: string; dish_id: string; name: string; price: number; veg_type: string; eta_minutes: number; restaurant_id: string; restaurant: string }
 export interface Suggested { headline: string; weather: { temperature: number } | null; ideas: Idea[] }
 export interface Approval { id: string; assistant: string; second: boolean; cart: Cart; deliver_to: string; checks: { label: string; ok: boolean }[] }
-export interface Meta { cities: string[]; diets: Diet[]; genie: boolean; /** false where the host cannot keep a connection open: ask again every few seconds instead */ live: boolean }
+export interface Meta { cities: string[]; diets: Diet[]; genie: boolean; /** false where the host cannot keep a connection open: ask again every few seconds instead */ live: boolean; /** no database connected: data is lost when the server goes to sleep */ temporary?: boolean }
 
 export class ApiError extends Error {
   status: number;

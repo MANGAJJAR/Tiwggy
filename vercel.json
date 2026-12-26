@@ -9,7 +9,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 60,
-      "includeFiles": "{data/*.json,server/src/schema.sql}"
+      "includeFiles": "{data/*.json,server/src/schema.sql,node_modules/@electric-sql/pglite/dist/*}"
     }
   },
   "rewrites": [

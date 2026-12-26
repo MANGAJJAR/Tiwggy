@@ -70,7 +70,7 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
       const traces: ToolTrace[] = [];
       const searches: any[] = []; // results of searches made by code, which are not in the model's history
       const entry: TranscriptEntry = { role: 'assistant', text: '', tools: traces };
-      const stats: TurnStats = { model: (ownModels ?? opts.models)[0]!.id, modelCalls: 0, toolCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, queuedMs: 0, ms: 0 };
+      const stats: TurnStats = { model: (ownModels ?? opts.models)[0]?.id ?? 'none', modelCalls: 0, toolCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, queuedMs: 0, ms: 0 };
 
       const candidates: Candidate[] = []; // every dish the tools returned this turn, for the cards with Add to cart
       const everything = wantsEverything(message);

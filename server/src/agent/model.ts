@@ -14,6 +14,9 @@ export class ModelsExhaustedError extends Error {
   readonly until: Date;
   constructor(until: Date) { super(`No language model has quota left until ${until.toISOString()}`); this.until = until; }
 }
+/** No key on this server and none brought along. Plainly worded orders still work. */
+export class NoModelError extends Error {}
+
 /** Waiting longer than this for a free model is worse than saying so. The evals, which nobody is watching, allow more. */
 const longestWaitMs = () => Number(process.env.LLM_MAX_WAIT_SECONDS || 6) * 1000;
 
@@ -35,6 +38,7 @@ export function modelPool(models: ModelChoice[]) {
   };
   return {
     async take(): Promise<{ choice: ModelChoice; waitedMs: number; rest: (ms: number) => void }> {
+      if (!slots.length) throw new NoModelError('No language model is configured');
       const started = Date.now();
       for (;;) {
         const now = Date.now();

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { ChatBusyError, KeyProblemError, ModelsExhaustedError, type Genie } from '../agent/genie.ts';
-import { checkModels, modelsFor, PROVIDERS, type ProviderName } from '../agent/model.ts';
+import { checkModels, modelsFor, NoModelError, PROVIDERS, type ProviderName } from '../agent/model.ts';
 import { config } from '../config.ts';
 import { DIETS } from '../domain/food.ts';
 import { CITIES } from '../domain/geo.ts';
@@ -48,6 +48,7 @@ const resetSchema = z.object({ email: z.string().max(200), recovery_code: z.stri
 /** What the user reads when a chat turn fails: what happened, and what still works. */
 function chatProblem(err: unknown, ownKey: boolean): string {
   if (err instanceof ChatBusyError) return err.message;
+  if (err instanceof NoModelError) return 'Without an AI key I only understand plain orders, such as "2 masala dosa" or "show me biryani options". Add your own key under AI key for a real conversation.';
   if (err instanceof KeyProblemError) return `${err.message} Your cart is safe.`;
   if (err instanceof ModelsExhaustedError) {
     const seconds = Math.ceil((err.until.getTime() - Date.now()) / 1000);
@@ -118,7 +119,7 @@ export function createApp(services: Services, genie: Genie, self: () => string) 
 
   // Accounts
   const authLimit = rateLimit(20);
-  app.get('/api/meta', (_req, res) => void res.json({ cities: CITIES, diets: DIETS, genie: genie.ready, live: !process.env.VERCEL }));
+  app.get('/api/meta', (_req, res) => void res.json({ cities: CITIES, diets: DIETS, genie: genie.ready, live: !process.env.VERCEL, temporary: Boolean(process.env.VERCEL) && !config.databaseUrl }));
   app.post('/api/auth/signup', authLimit, async (req, res) => {
     const session = await auth.signup(signupSchema.parse(req.body));
     res.status(201).json({ ...setSession(res, session), recovery_code: session.recovery_code });
@@ -243,7 +244,6 @@ export function createApp(services: Services, genie: Genie, self: () => string) 
   app.post('/api/chat', rateLimit(60), as(async (user, req, res) => {
     const { message } = z.object({ message: z.string().trim().min(1).max(1000) }).parse(req.body);
     const own = ownModels(req);
-    if (!genie.ready && !own) throw new TwiggyError('CONFLICT', 'Genie needs an AI key to chat. Add yours under AI key.');
     const abort = new AbortController();
     res.on('close', () => { if (!res.writableEnded) abort.abort(); });
     openStream(res);

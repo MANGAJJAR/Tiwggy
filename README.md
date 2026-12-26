@@ -171,17 +171,17 @@ Full transcripts with every tool call: [evals/results/latest.json](evals/results
 
 ## Deploy
 
-**Vercel** (`vercel.json`). Import this repository and deploy; no settings to change. Then, in the project:
+**Vercel** (`vercel.json`). Import this repository and deploy; no settings to change and nothing to pay. It works at once, on an embedded database that is erased when the server goes to sleep. To keep accounts and orders:
 
 1. **Storage**: create a Neon Postgres database, region Singapore, and connect it. That sets `DATABASE_URL`.
-2. **Settings, Environment Variables**: add `GOOGLE_API_KEY`. Optional: without it the site works and visitors can add their own key.
+2. **Settings, Environment Variables**: add `GOOGLE_API_KEY` to switch Genie's AI on. Without it, visitors can add their own key.
 3. **Deployments**: redeploy once, so both are picked up.
 
 **Render, Railway, Fly** (`Dockerfile`, `render.yaml`). Create a Postgres on Neon or Supabase, then:
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/MANGAJJAR/Tiwggy)
 
-The schema and dataset load on first start. In a container without `DATABASE_URL` the app still runs, but its data is lost on restart. On Vercel a database is required.
+The schema and dataset load on first start. Without `DATABASE_URL` the app still runs, but its data is lost on restart, and on Vercel two copies would not see each other's data.
 
 ## Known limits
 

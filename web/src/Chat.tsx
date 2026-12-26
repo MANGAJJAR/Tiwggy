@@ -58,14 +58,14 @@ function suggestions(me: Me): string[] {
   return [meal, diet === 'jain' ? 'Light Jain food' : diet === 'nonveg' ? 'Chicken biryani for two' : 'Something spicy with paneer', 'Kuch meetha, 200 ke andar', 'My usual'];
 }
 
-export function Chat({ me, entries, busy, error, onSay, ready, onAddKey, cart, onCart, children }: {
-  me: Me; entries: Entry[]; busy: boolean; error: string; onSay: (text: string, spokenAloud?: boolean) => Promise<Answer>; ready: boolean; onAddKey: () => void; cart: Cart | null; onCart: (c: Cart) => void; children?: ReactNode;
+export function Chat({ me, entries, busy, error, onSay, needsKey, onAddKey, cart, onCart, children }: {
+  me: Me; entries: Entry[]; busy: boolean; error: string; onSay: (text: string, spokenAloud?: boolean) => Promise<Answer>; needsKey: boolean; onAddKey: () => void; cart: Cart | null; onCart: (c: Cart) => void; children?: ReactNode;
 }) {
   const [text, setText] = useState('');
   const [lang, setLang] = useState(() => localStorage.getItem('voice-lang') ?? 'en-IN');
   const end = useRef<HTMLDivElement>(null);
   // Typing or tapping takes over from a voice conversation; two of them at once would answer each other.
-  const say = (t: string) => { if (t.trim() && !busy && ready) { voice.stop(); void onSay(t.trim()); setText(''); } };
+  const say = (t: string) => { if (t.trim() && !busy) { voice.stop(); void onSay(t.trim()); setText(''); } };
   const handsFree = useRef(false);
   const voice = useVoice((heard) => onSay(heard, handsFree.current));
   handsFree.current = voice.handsFree;
@@ -87,7 +87,7 @@ export function Chat({ me, entries, busy, error, onSay, ready, onAddKey, cart, o
           <div className="opening">
             <h1>What are we eating, {me.name.split(' ')[0]}?</h1>
             <Suggestions cart={cart} onCart={onCart} />
-            <div className="chips">{suggestions(me).map((s) => <button key={s} disabled={!ready} onClick={() => say(s)}>{s}</button>)}</div>
+            <div className="chips">{suggestions(me).map((s) => <button key={s} onClick={() => say(s)}>{s}</button>)}</div>
           </div>
         )}
         {entries.map((e, i) => e.role === 'user' ? <p key={i} ref={i >= entries.length - 2 ? lastSaid : undefined} className="said">{e.text}</p> : (
@@ -102,7 +102,7 @@ export function Chat({ me, entries, busy, error, onSay, ready, onAddKey, cart, o
           </div>
         ))}
         {error && <p className="error" role="alert">{error}</p>}
-        {!ready && <div className="need-key" role="status"><p>Genie needs an AI key to chat. Add yours to start; your cart and other assistants work without it.</p><button className="primary" onClick={onAddKey}>Add an AI key</button></div>}
+        {needsKey && entries.length === 0 && <div className="need-key" role="status"><p>Genie has no AI key here, so it understands plain orders only, such as “2 masala dosa” or “what dishes do you have?”. Add a key for a real conversation.</p><button onClick={onAddKey}>Add an AI key</button></div>}
         <div ref={end} />
       </div>
       {children}
@@ -117,12 +117,12 @@ export function Chat({ me, entries, busy, error, onSay, ready, onAddKey, cart, o
         {canListen && (
           <>
             <button type="button" className="lang" aria-label={`Voice language: ${lang === 'hi-IN' ? 'Hindi' : 'English'}. Switch`} onClick={() => { const next = lang === 'hi-IN' ? 'en-IN' : 'hi-IN'; setLang(next); localStorage.setItem('voice-lang', next); }}>{lang === 'hi-IN' ? 'हि' : 'En'}</button>
-            <button type="button" className={`icon-button ${listening && !voice.handsFree ? 'on' : ''}`} aria-label={voice.phase === 'off' ? 'Speak your order' : 'Stop listening'} title="Say one thing" disabled={!ready || (busy && voice.phase === 'off')} onClick={() => talk(false)}><Icon name="mic" /></button>
-            <button type="button" className={`icon-button ${voice.handsFree ? 'on' : ''}`} aria-pressed={voice.handsFree} aria-label={voice.handsFree ? 'End the hands-free conversation' : 'Start a hands-free conversation'} title="Hands-free: Genie answers aloud and keeps listening" disabled={!ready || (busy && voice.phase === 'off')} onClick={() => talk(true)}><Icon name="talk" /></button>
+            <button type="button" className={`icon-button ${listening && !voice.handsFree ? 'on' : ''}`} aria-label={voice.phase === 'off' ? 'Speak your order' : 'Stop listening'} title="Say one thing" disabled={busy && voice.phase === 'off'} onClick={() => talk(false)}><Icon name="mic" /></button>
+            <button type="button" className={`icon-button ${voice.handsFree ? 'on' : ''}`} aria-pressed={voice.handsFree} aria-label={voice.handsFree ? 'End the hands-free conversation' : 'Start a hands-free conversation'} title="Hands-free: Genie answers aloud and keeps listening" disabled={busy && voice.phase === 'off'} onClick={() => talk(true)}><Icon name="talk" /></button>
           </>
         )}
         <input aria-label="Message Genie" placeholder="Tell Genie what you want" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />
-        <button className="primary icon-button" aria-label="Send" disabled={busy || !ready || !text.trim()}><Icon name="send" /></button>
+        <button className="primary icon-button" aria-label="Send" disabled={busy || !text.trim()}><Icon name="send" /></button>
       </form>
     </section>
   );

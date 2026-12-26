@@ -46,7 +46,7 @@ export async function openDb(opts: { url?: string; dir?: string }): Promise<Db> 
     };
   }
   if (opts.dir) mkdirSync(opts.dir, { recursive: true });
-  const { PGlite } = await import('@electric-sql/pglite'); // only where it is used: it is large, and a hosted copy never needs it
+  const { PGlite } = await import('@electric-sql/pglite'); // only where it is used: it is large
   const lite = await PGlite.create(opts.dir);
   await lite.exec(schema);
   return {

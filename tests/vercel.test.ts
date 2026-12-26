@@ -60,8 +60,13 @@ it('blocks the rogue AI there too, and signs a visitor in with a secure cookie',
   expect((await post(`${a}/api/auth/demo`, {}, { 'X-Forwarded-Proto': 'https' })).headers.get('set-cookie')).toMatch(/HttpOnly.*Secure/i);
 });
 
-it('says what is missing when no database is connected', async () => {
-  const res = await fetch(`${await copy({})}/api/meta`);
-  expect(res.status).toBe(503);
-  expect(((await res.json()) as any).error.message).toContain('Storage');
+it('works with no database connected, and says the data is temporary', async () => {
+  const url = await copy({});
+  expect(await (await fetch(`${url}/api/meta`)).json()).toMatchObject({ temporary: true });
+  expect(await (await fetch(`${a}/api/meta`)).json()).toMatchObject({ temporary: false });
+  const { token }: any = await (await post(`${url}/api/eval/token`, { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru' })).json();
+  const u = await mcp({ url } as any, token);
+  await u.ok('add_to_cart', { dish_id: 'D0001' });
+  expect((await u.ok('place_order', { confirmation_id: (await u.ok('preview_order')).confirmation_id })).status).toBe('PLACED');
+  expect(await (await post(`${url}/api/rogue`, {})).text()).toContain('"blocked":14');
 });

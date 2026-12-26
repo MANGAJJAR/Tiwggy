@@ -52,7 +52,7 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
     return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', close); };
   }, [menuOpen]);
   const [aiKey, setAiKey] = useState(savedAiKey);
-  const ready = meta.genie || aiKey !== null;
+  const needsKey = !meta.genie && aiKey === null;
   const [aloud, setAloud] = useState(() => localStorage.getItem('aloud') === '1');
   const [billOpen, setBillOpen] = useState(false);
   const aloudRef = useRef(aloud);
@@ -139,12 +139,12 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
           </div>
         </nav>
       </header>
-      <Chat me={me} entries={shown} busy={busy} error={error} onSay={say} ready={ready} onAddKey={() => setDialog('key')} cart={cart} onCart={setCart}>
+      <Chat me={me} entries={shown} busy={busy} error={error} onSay={say} needsKey={needsKey} onAddKey={() => setDialog('key')} cart={cart} onCart={setCart}>
         {asks.map((a) => <ApprovalCard key={a.id} ask={a} onDone={(approved) => { void refreshAsks(); void refreshCart(); void refreshOrders().then(() => { if (approved) setDialog('orders'); }); }} />)}
       </Chat>
       <aside className={`leaf ${billOpen ? 'open' : ''}`}>
         <button className="leaf-handle" aria-expanded={billOpen} onClick={() => setBillOpen(!billOpen)}>{cart?.item_count ? `${cart.item_count} in cart, ${rupees(cart.total)}` : 'Cart is empty'}</button>
-        <Bill cart={cart} onCart={setCart} active={active} onMore={ready && !busy ? () => void say('Show me more from here') : undefined} onOrdered={() => { void refreshCart(); void refreshOrders(); }} />
+        <Bill cart={cart} onCart={setCart} active={active} onMore={!busy ? () => void say('Show me more from here') : undefined} onOrdered={() => { void refreshCart(); void refreshOrders(); }} />
       </aside>
       {dialog === 'orders' && <OrdersDialog orders={Object.values(orders).sort((a, b) => b.placed_at.localeCompare(a.placed_at))} cart={cart} busy={busy} onCart={setCart} onReview={() => setBillOpen(true)} onClose={() => setDialog(null)} />}
       {dialog === 'profile' && <ProfileDialog me={me} meta={meta} onClose={() => setDialog(null)} onSaved={(m) => { setMe(m); void refreshCart(); }} />}

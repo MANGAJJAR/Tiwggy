@@ -6,7 +6,8 @@ import { start } from './start.ts';
 /**
  * Twiggy as a Vercel function. The same app as everywhere else: a copy boots on its first request, listens on a
  * private local port so Genie can reach the MCP server like any other client, and serves what Vercel hands it.
- * Copies share nothing but the database, which is why one is required here.
+ * Copies share nothing but the database. Without one, each copy uses the embedded Postgres in its own memory: enough to
+ * try everything, but accounts and orders last only as long as that copy, and the site says so.
  */
 let booted: ReturnType<typeof start> | undefined;
 const boot = () => (booted ??= start({ port: 0, host: '127.0.0.1', databaseUrl: config.databaseUrl, models: modelsFromEnv() })
@@ -14,7 +15,6 @@ const boot = () => (booted ??= start({ port: 0, host: '127.0.0.1', databaseUrl: 
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   const refuse = (message: string) => { res.statusCode = 503; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ error: { code: 'NOT_READY', message } })); };
-  if (!config.databaseUrl) return refuse('Twiggy has no database yet. In Vercel open this project, go to Storage, create a Neon Postgres database, connect it, and redeploy.');
   try {
     (await boot()).app(req as any, res as any);
   } catch (err) {

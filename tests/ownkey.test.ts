@@ -56,7 +56,7 @@ describe('a person brings their own Claude key', () => {
   it('orders food on a server that has no key at all', async () => {
     app = await boot([]);
     const token = await evalToken(app);
-    expect((await send(token, '/api/chat', { message: 'a masala dosa' })).status).toBe(409);
+    expect((await send(token, '/api/chat', { message: 'surprise me please' })).error).toContain('Add your own key');
     expect((await send(token, '/api/ai-key/check', {}, withKey(GOOD))).text).toBe('{"model":"claude-opus-5-6"}');
     requests = [];
 
@@ -76,6 +76,13 @@ describe('a person brings their own Claude key', () => {
     expect(JSON.stringify(requests[1].messages)).toContain('"thinking"');
     expect(JSON.stringify(requests[2].messages)).not.toContain('"thinking"');
     expect(JSON.stringify(requests[2].messages)).toContain('toolu_1');
+  });
+
+  it('takes a plain order with no key anywhere', async () => {
+    app = await boot([]);
+    const token = await evalToken(app);
+    expect((await send(token, '/api/chat', { message: 'one masala dosa' })).reply).toContain('Shall I place this order?');
+    expect((await send(token, '/api/chat', { message: 'yes' })).reply).toContain('Your order is placed');
   });
 
   it('explains a wrong key, an empty account and a wrong model, without repeating the key', async () => {
@@ -106,7 +113,7 @@ describe('a person brings their own Claude key', () => {
     await send(token, '/api/chat', { message: 'a dosa please' }, withKey(GOOD));
     const user = await app.services.auth.authenticate(token);
     expect(JSON.stringify([await app.genie.history(user.id), user])).not.toContain(GOOD);
-    expect((await send(token, '/api/chat', { message: 'a dosa please' })).status).toBe(409); // the next request without it is refused
+    expect((await send(token, '/api/chat', { message: 'surprise me please' })).error).toContain('Without an AI key'); // the next request does not have it
   });
 });
 
