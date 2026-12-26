@@ -26,7 +26,7 @@ function PlateFields({ meta, draft, set }: Fields) {
       </fieldset>
       <fieldset>
         <legend>Any allergies?</legend>
-        <p className="hint">Genie can never add a dish that contains these.</p>
+        <p className="hint">Genie never adds a dish that lists any of these.</p>
         <div className="options">
           {ALLERGENS.map(([id, label]) => (
             <label key={id} className="option"><input type="checkbox" checked={draft.allergens.includes(id)} onChange={() => toggle(id)} />{label}</label>

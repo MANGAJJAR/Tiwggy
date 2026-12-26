@@ -192,7 +192,7 @@ export function catalogService(db: Db) {
         note: (noSuchCuisine ? `No ${input.cuisine} restaurants in ${user.profile.city}, so this covers every cuisine. ` : '') + (missing.length ? `No dish in ${user.profile.city} matches "${missing.join(' ')}". For the rest: ` : '') + explain(),
       };
 
-      /** Real, safe, in-budget dishes closest to what was asked, so an agent never has to invent one. */
+      /** Real, permitted, in-budget dishes closest to what was asked, so an agent never has to invent one. */
       function alternatives() {
         const wanted = new Set([...query, ...cuisine]);
         const cuisines = new Set(relevant.map((d) => d.r.cuisine));
@@ -215,7 +215,7 @@ export function catalogService(db: Db) {
       }
 
       function explain(): string {
-        if (kept.length) return `${kept.length} dish${kept.length === 1 ? '' : 'es'} at ${restaurants.length} restaurant${restaurants.length === 1 ? '' : 's'} match and are safe for this user. To order, pick the best one yourself, add it and preview it; the user can still change it.`;
+        if (kept.length) return `${kept.length} dish${kept.length === 1 ? '' : 'es'} at ${restaurants.length} restaurant${restaurants.length === 1 ? '' : 's'} match and fit this user's diet and allergies. To order, pick the best one yourself, add it and preview it; the user can still change it.`;
         const where = user.profile.city;
         if (!relevant.length) {
           if (place.length) {

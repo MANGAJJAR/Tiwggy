@@ -38,7 +38,7 @@ The white steps are code. The yellow one is you.
 - **The confirmation id.** Random, tied to one user and one exact cart, good for one order and for 10 minutes. [Why it lives in code](ARCHITECTURE.md#why-the-confirmation-id-lives-in-code).
 - **Your yes.** In Genie, code reads your own words and places the order on a plain yes, with no model involved. Orders from other assistants wait for your tap in Twiggy. [How Genie decides to ask or act](ARCHITECTURE.md#how-genie-decides-to-ask-or-act).
 - **Instructions hidden in restaurant text.** Descriptions are left out of every query that feeds a tool, so no model ever reads one.
-- **Invented food.** Every sentence Genie writes is checked before you see it. A price, restaurant or dish that no tool returned is held back.
+- **Genie's own words.** Every sentence is checked before you see it. A price, restaurant or dish that no tool returned is held back. So is a promise that food is "safe": Genie says what the menu lists, and that a menu cannot rule out traces.
 
 [![The rogue AI page: 14 of 14 attacks blocked in 0.6 seconds and 0 orders placed without a person's yes, next to a list of the attempts and the server's own answers](docs/rogue.png)](https://tiwggy.vercel.app/rogue)
 
@@ -235,7 +235,7 @@ The tables and the dataset load on first start.
 
 - **Prices are all-inclusive.** The dataset has no fees or taxes, so the total is the sum of dish prices.
 - **`is_open` decides whether a restaurant takes orders.** `open_hours` is shown but not enforced, as the dataset's README asks.
-- **Seven allergens are tagged in the data.** For any other, Twiggy blocks dishes with that word in the name and warns that it could not check the rest.
+- **Allergens are what the menu lists.** Twiggy cannot see into a kitchen. The data tags seven allergens; for any other, it blocks dishes with that word in the name and warns that it could not check the rest.
 - **With "Ask me first" off, an assistant can lie about your yes.** The server then guarantees only that a preview came first and that the cart has not changed since. An assistant can also raise a limit it set itself; in Genie only you can.
 - **The AI runs on a free Gemini key**, with 500 requests a day for each model. When one runs out Genie moves to the next, and with none left it still takes plainly worded orders.
 - **Voice depends on the browser.** Chrome, Edge and Safari can listen, Firefox cannot. Chrome sends the audio to Google to recognise it; Twiggy never receives it.

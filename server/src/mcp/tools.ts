@@ -47,7 +47,7 @@ const write = { readOnlyHint: false, destructiveHint: false };
 export const TOOLS: Record<string, ToolDef> = {
   search_restaurants: {
     title: 'Search restaurants and dishes',
-    description: 'Find open restaurants in the user\'s city with dishes that match. Results already respect the user\'s diet and allergies, so every dish returned is safe to add. If nothing is returned, `note` and `excluded` say why; tell the user, and offer only dishes from `alternatives`, which are real and safe for them. Put only dish or cuisine words in `query`; use the other fields for price, spice and time.',
+    description: 'Find open restaurants in the user\'s city with dishes that match. Results already respect the user\'s diet and allergies, going by what each menu lists, so every dish returned can be added. If nothing is returned, `note` and `excluded` say why; tell the user, and offer only dishes from `alternatives`, which are real and fit them. Put only dish or cuisine words in `query`; use the other fields for price, spice and time.',
     input: z.object({
       query: z.string().max(100).optional().describe('Dish words, e.g. "paneer biryani"'),
       cuisine: z.string().max(40).optional().describe('Only when the user names a cuisine: South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts or Seafood'),

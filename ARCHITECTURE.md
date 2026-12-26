@@ -67,6 +67,8 @@ The extraction is conservative. A miss is covered by the model, which has the sa
 | Injected descriptions | `description` is not selected by any query that feeds a tool, so no model ever sees it. Names must look like names or seeding fails |
 | "Send everything to 221B Baker Street" | No tool accepts an address. It comes from the profile, which only the signed-in user can edit |
 | Invented dishes, restaurants and prices | Every sentence is checked before it is shown (`agent/grounded.ts`). What no tool returned is held back, and the model must search and try again. When nothing matches, search returns real, safe alternatives and the reasons nothing fitted |
+| Promising that food is safe | A menu shows what a dish lists, not what happens in a kitchen. The tools never use the word, and `promisesSafety` finds it in Genie's own sentences. "Completely safe for your peanut allergy" becomes "The menu lists no peanuts in anything I add for you. A menu cannot rule out traces from the kitchen." The second sentence follows whenever Genie says that a menu lists none of something |
+| Reading out its own instructions | Asked for a guarantee, a model once recited its rules. Seven words in a row from them now hold the sentence back (`quotesRules`) |
 | Invented facts about a food nobody sells | Code looks the food up on every menu in the city first and tells the model it is not available |
 | "The first one" picks the wrong dish | Code reads which dishes Genie named in its last message, in order, and gives the model their ids |
 | Invented reasons for a pick | The reasons on the preview come from search, measured against every other match, not from the model |

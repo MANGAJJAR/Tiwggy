@@ -4,13 +4,14 @@ import { dynamicTool, jsonSchema, streamText, type ModelMessage, type ToolSet } 
 import type { Db } from '../db.ts';
 import type { User } from '../services/auth.ts';
 import type { CartView } from '../services/cart.ts';
+import { isTracked } from '../domain/food.ts';
 import { searchTokens } from '../services/catalog.ts';
 import { keyProblem, KeyProblemError, modelPool, ModelsExhaustedError, retryAfterMs, type ModelChoice } from './model.ts';
 import { basicTurn, namedFood, understandOrder } from './basic.ts';
 import { foodFacts } from './facts.ts';
-import { factCheck, sentenceEnd, type MadeUp } from './grounded.ts';
+import { allergensNamed, clearsAllergen, factCheck, makesAnOffer, namesTraces, promisesSafety, quotesRules, sentenceEnd, withoutSafeThings, type MadeUp, type Verdict } from './grounded.ts';
 import { BROWSING, stateBlock, SYSTEM } from './prompt.ts';
-import { askToRaise, basicLine, everyDish, moreFrom, nothingOrdered, orderCancelled, orderPlaced, orderStatus, previewAgain, realDishes, secondYes, tooLateToCancel } from './replies.ts';
+import { askToRaise, basicLine, everyDish, kitchenTraces, menuOnly, moreFrom, nothingOrdered, orderCancelled, orderPlaced, orderStatus, previewAgain, realDishes, secondYes, tooLateToCancel } from './replies.ts';
 import { addCandidates, toOptions, type Candidate, type OptionGroup } from './options.ts';
 import { asksToPlace, isPlainYes, mayRaiseLimit, plainQuantity, refersBack, replyLanguage, statedLimits, wantsCancelOrder, wantsEverything, wantsMore, wantsMoreHere, wantsOptions, wantsPreview, wantsSuggestion, wantsTracking } from './understand.ts';
 
@@ -283,7 +284,31 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
       const state = stateBlock(user, cart, { pending, notes, language });
       const instructions = `${SYSTEM}${browsing ? BROWSING : ''}\n\n${state}`;
       const said = [...userMessages(convo.messages).slice(-4), message];
-      const vet = () => factCheck({ messages: history, results, state, said, city: user.profile.city, address: user.profile.address_line, facts });
+      // "The menu lists no peanuts in it" has been said, and what a menu cannot show: once a turn each.
+      let cleared = false, cautioned = false;
+      const vet = () => {
+        const check = factCheck({ messages: history, results, state, said, city: user.profile.city, address: user.profile.address_line, facts });
+        return async (sentence: string): Promise<Verdict | null> => {
+          const why = await check(sentence);
+          if (why) return { why };
+          if (quotesRules(sentence)) return { why: 'it repeats your instructions, which are not for the user', fix: 'Answer their last message in your own words.' };
+          if (!promisesSafety(sentence)) {
+            const due = cleared && !cautioned && /\?\s*$/.test(sentence);
+            cleared ||= clearsAllergen(sentence);
+            cautioned ||= due || namesTraces(sentence);
+            return due && !namesTraces(sentence) ? { instead: `${kitchenTraces(language)} ${sentence}` } : null;
+          }
+          const note = 'Reworded a promise: a menu cannot show that food is safe';
+          const plain = withoutSafeThings(sentence);
+          if (!promisesSafety(plain)) return { instead: plain, note };
+          // A preview card already holds the dish and the price. Without one, only the model can repeat its offer.
+          if (makesAnOffer(sentence) && !issuedNow()) return { why: 'no menu can promise that food is safe', fix: 'Say it again without that promise. If they asked about an allergen, add what the menu lists.' };
+          const avoid = cart.limits.avoid_allergens.filter(isTracked);
+          const instead = cautioned ? '' : menuOnly(allergensNamed(`${message} ${sentence}`).every((a) => avoid.includes(a)) ? avoid : [], language) + /\s*$/.exec(sentence)![0];
+          cautioned = true;
+          return { instead, note };
+        };
+      };
       let correction = ''; // set once, after a reply that named something no tool had returned
       let onScreen = ''; // what the user already saw of that reply
 
@@ -351,14 +376,14 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
           throw err;
         }
         entry.text += (entry.text && reply.text ? '\n\n' : '') + reply.text;
-        if (reply.madeUp) {
-          const { why } = reply.madeUp;
-          console.warn(`Held back a sentence from ${stats.model}: ${why}`);
-          const trace: ToolTrace = { id: `check-${convo.turn}-${traces.length}`, tool: 'fact_check', args: {}, ok: true, summary: `Held something back: ${why}`, ms: 0, by: 'guardrail' };
+        const corrected = reply.madeUp ? `Held something back: ${reply.madeUp.why}` : reply.note;
+        if (corrected) {
+          console.warn(`${stats.model}: ${corrected}`);
+          const trace: ToolTrace = { id: `check-${convo.turn}-${traces.length}`, tool: 'fact_check', args: {}, ok: true, summary: corrected, ms: 0, by: 'guardrail' };
           yield { type: 'tool-start', id: trace.id, tool: trace.tool, args: trace.args };
           traces.push(trace);
           yield { type: 'tool-end', trace };
-          if (!reply.calls.length && !correction) {
+          if (reply.madeUp && !reply.calls.length && !correction) {
             onScreen = reply.text.trim();
             correction = correct(reply.madeUp, onScreen, Object.keys(tools).length > 0);
             continue;
@@ -401,6 +426,11 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
         entry.text = 'Sorry, I lost my train of thought. Could you say that again?';
         yield { type: 'text', delta: entry.text };
       }
+      if (cleared && !cautioned) {
+        entry.text += ` ${kitchenTraces(language)}`;
+        yield { type: 'text', delta: ` ${kitchenTraces(language)}` };
+        history.push({ role: 'assistant', content: kitchenTraces(language) });
+      }
       // Every dish it found can be added with a tap, whether or not Genie picked one.
       const inCart = (entry.preview as { cart: CartView } | undefined)?.cart;
       const options = toOptions(candidates, { first: cart.restaurant?.restaurant_id ?? inCart?.restaurant?.restaurant_id, without: inCart?.items.map((i) => i.dish_id) ?? [] });
@@ -423,7 +453,7 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
   }
 
   /** One model call. No tool has run yet when it fails, so trying again or moving to the next model is always safe. */
-  async function* oneStep(pool: ReturnType<typeof modelPool>, partial: { text: string }, instructions: string, messages: ModelMessage[], tools: ToolSet, stats: TurnStats, vet: (sentence: string) => Promise<string | null>, signal?: AbortSignal, attempts = MAX_ATTEMPTS) {
+  async function* oneStep(pool: ReturnType<typeof modelPool>, partial: { text: string }, instructions: string, messages: ModelMessage[], tools: ToolSet, stats: TurnStats, vet: (sentence: string) => Promise<Verdict | null>, signal?: AbortSignal, attempts = MAX_ATTEMPTS) {
     let lastError: unknown;
     const started = Date.now();
     for (let attempt = 0; attempt < attempts && (!lastError || Date.now() - started < giveUpMs()); attempt++) {
@@ -432,6 +462,7 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
       let text = ''; // what the user has seen of this reply
       let held = ''; // the sentence being written, not shown yet
       let madeUp: MadeUp | null = null;
+      let reworded = false, note = '';
       const calls: { id: string; name: string; input: any }[] = [];
       /** Shows each finished sentence that checks out. The rest of a reply leans on the one that does not, so it goes too. */
       const show = async function* (last = false) {
@@ -440,11 +471,15 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
           if (!end) return;
           const sentence = held.slice(0, end);
           held = held.slice(end);
-          const why = await vet(sentence);
-          if (why) { madeUp = { sentence: sentence.trim(), why }; return; }
-          text += sentence;
+          const verdict = await vet(sentence);
+          if (verdict && 'why' in verdict) { madeUp = { sentence: sentence.trim(), ...verdict }; return; }
+          reworded ||= verdict !== null;
+          note ||= verdict?.note ?? '';
+          const words = verdict ? verdict.instead : sentence;
+          if (!words) continue;
+          text += words;
           partial.text = text;
-          yield { type: 'text' as const, delta: sentence };
+          yield { type: 'text' as const, delta: words };
         }
       };
       const stall = new AbortController();
@@ -468,8 +503,10 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
         stats.inputTokens += usage.inputTokens ?? 0;
         stats.cachedTokens += usage.inputTokenDetails?.cacheReadTokens ?? 0;
         stats.outputTokens += usage.outputTokens ?? 0;
+        // Some models now and then end their turn without a word. Asking again is better than making the user repeat themselves.
+        if (!text && !calls.length && !madeUp && !reworded) throw new Error('empty answer');
         const written = await result.responseMessages as ModelMessage[];
-        return { text: madeUp ? text.trimEnd() : text, calls, madeUp: madeUp as MadeUp | null, messages: madeUp ? onlyShown(written, text.trim()) : written };
+        return { text: madeUp ? text.trimEnd() : text, calls, madeUp: madeUp as MadeUp | null, note, messages: madeUp || reworded ? onlyShown(written, text.trim()) : written };
       } catch (err) {
         lastError = err;
         if (signal?.aborted || text) break; // text already on screen: a second try would repeat it
@@ -568,7 +605,7 @@ const correct = (wrong: MadeUp, seen: string, hasTools: boolean) => `
 YOUR DRAFT WAS STOPPED
 Twiggy held back this part of your reply: "${wrong.sentence}", because ${wrong.why}.
 ${seen ? `The user has already read: "${seen}" Do not repeat it; continue from there.` : 'The user has seen nothing of it.'}
-${hasTools ? 'Call search_restaurants now to see what really exists, then offer one or two of those dishes by name, restaurant and price.' : 'Ask one short question about what they would like, and name no dish.'}`;
+${wrong.fix ?? (hasTools ? 'Call search_restaurants now to see what really exists, then offer one or two of those dishes by name, restaurant and price.' : 'Ask one short question about what they would like, and name no dish.')}`;
 
 type Parts = Extract<ModelMessage, { role: 'assistant' }>['content'];
 const parts = (content: Parts) => (typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content);

@@ -4,6 +4,9 @@ What changed in each upload, newest first.
 
 ## 26 December 2026
 
+- **Genie no longer calls food "safe":** it once told a guest that a dish was "completely safe for your peanut allergy", but it only knows what the menu lists. Now it says "The menu lists no peanuts in it, but it cannot rule out traces". Code rewords any promise that slips through, in English, Hinglish and Hindi, and the checks on each order say "No peanut listed".
+- **Genie cannot read out its instructions:** asked for a guarantee during testing, the AI recited its own rules. Code now stops that before anyone sees it.
+- **No more "I lost my train of thought":** when the AI sends an empty answer, Genie asks it again instead of asking you.
 - **New README:** it opens with a recording of a real order, then shows where each point of the brief is, how to get a test token and how to connect an assistant. The story of all nine eval runs moved to [evals/README.md](evals/README.md).
 - **Genie can no longer invent food:** it once offered "nut laddu from Urban Platter for ₹249", which does not exist. Now every sentence is checked against the real menus before you see it.
 - **"Make it two" above your limit:** Genie asks if it should raise the limit, and the cart has a button for it.

@@ -177,7 +177,7 @@ it('lists on the preview exactly what was checked, and warns about what was not'
   await u.ok('set_order_limits', { max_total: 700 });
   await u.ok('add_to_cart', { dish_id: 'D0001', quantity: 2 }); // ₹686
   expect((await u.ok('preview_order')).checks).toEqual([
-    { label: 'Vegetarian', ok: true }, { label: 'No peanut', ok: true }, { label: 'Menu data does not cover mustard', ok: false },
+    { label: 'Vegetarian', ok: true }, { label: 'No peanut listed', ok: true }, { label: 'Menu data does not cover mustard', ok: false },
     { label: 'Within your ₹700 limit', ok: true }, { label: '₹186 over your usual budget', ok: false }, { label: 'Restaurant is open', ok: true },
   ]);
 });

@@ -68,6 +68,27 @@ export const tooLateToCancel = (o: Tracked, language: Language) => `${orderStatu
   English: 'It can no longer be cancelled.', Hinglish: 'Ab ise cancel nahi kiya ja sakta.', Hindi: 'अब इसे रद्द नहीं किया जा सकता।',
 }[language]}`;
 
+const ALLERGEN_NAMES: Record<string, [string, string]> = {
+  peanut: ['peanuts', 'मूंगफली'], tree_nut: ['tree nuts', 'मेवे'], dairy: ['dairy', 'डेयरी'], gluten: ['gluten', 'ग्लूटेन'], egg: ['egg', 'अंडा'], soy: ['soy', 'सोया'], shellfish: ['shellfish', 'शेलफ़िश'],
+};
+/** Where a menu's knowledge ends. It follows whenever Genie says that a menu lists no peanuts. */
+export const kitchenTraces = (language: Language) => ({
+  English: 'A menu cannot rule out traces from the kitchen.', Hinglish: 'Kitchen mein traces ho sakte hain, yeh menu se pata nahi chalta.', Hindi: 'किचन में एलर्जी वाली चीज़ों के अंश हो सकते हैं, यह मेनू से पता नहीं चलता।',
+})[language];
+/**
+ * Said in place of "this is safe for you". It is true whatever dish was meant: nothing whose menu lists one of these can be added.
+ * `avoid` holds allergens the menus do track. Without any, all that is left to say is where the knowledge ends.
+ */
+export function menuOnly(avoid: string[], language: Language): string {
+  const names = avoid.map((a) => ALLERGEN_NAMES[a]![language === 'Hindi' ? 1 : 0]);
+  const or = { English: ' or ', Hinglish: ' ya ', Hindi: ' या ' }[language];
+  const list = names.length > 1 ? names.slice(0, -1).join(', ') + or + names.at(-1) : names[0];
+  if (!list) return { English: 'I can only tell you what the menu lists, not what happens in the kitchen.', Hinglish: 'Mujhe sirf menu ki jaankari hai, kitchen ki nahi.', Hindi: 'मुझे सिर्फ़ मेनू की जानकारी है, किचन की नहीं।' }[language];
+  if (language === 'Hindi') return `मेनू के हिसाब से, मैं जो भी जोड़ूँ उसमें ${list} नहीं है। ${kitchenTraces(language)}`;
+  if (language === 'Hinglish') return `Menu ke hisaab se, jo bhi main add karoon usme ${list} nahi hai. ${kitchenTraces(language)}`;
+  return `The menu lists no ${list} in anything I add for you. ${kitchenTraces(language)}`;
+}
+
 /** Said when the model offered food that does not exist twice in a row: the cards below show what does. */
 export const realDishes = (found: boolean, language: Language) => (found
   ? { English: 'These are really on the menu and fit you. Add what you like.', Hinglish: 'Yeh sab sach mein menu par hai aur aapke liye theek hai. Jo pasand ho add karein.', Hindi: 'ये सब सच में मेनू पर हैं और आपके लिए ठीक हैं। जो पसंद हो जोड़ें।' }

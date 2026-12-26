@@ -39,7 +39,7 @@ export function orderService(db: Db, carts: CartService) {
     const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
     return [
       ...(diet === 'nonveg' ? [] : [{ label: { jain: 'Jain-friendly', veg: 'Vegetarian', eggetarian: 'No meat or fish' }[diet], ok: true }]),
-      ...allergens.map((a) => (unverified.includes(a) ? { label: `Menu data does not cover ${a}`, ok: false } : { label: `No ${a.replace('_', ' ')}`, ok: true })),
+      ...allergens.map((a) => (unverified.includes(a) ? { label: `Menu data does not cover ${a}`, ok: false } : { label: `No ${a.replace('_', ' ')} listed`, ok: true })),
       ...(max === null ? [] : [{ label: `Within your ${rupees(max)} limit`, ok: true }]),
       ...(budget === null ? [] : [loaded.total > budget
         ? { label: `${rupees(loaded.total - budget)} over your usual budget`, ok: false } : { label: `Within your ${rupees(budget)} budget`, ok: true }]),

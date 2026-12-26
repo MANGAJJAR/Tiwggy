@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { foodFacts } from '../server/src/agent/facts.ts';
-import { factCheck, sentenceEnd } from '../server/src/agent/grounded.ts';
+import { clearsAllergen, factCheck, promisesSafety, quotesRules, sentenceEnd, withoutSafeThings } from '../server/src/agent/grounded.ts';
+import { menuOnly } from '../server/src/agent/replies.ts';
 import { plainQuantity, wantsCancelOrder, wantsMore, wantsTracking } from '../server/src/agent/understand.ts';
 import { boot, chat, evalToken, failing, mcp, scriptedModel, type App } from './helpers.ts';
 
@@ -96,12 +97,124 @@ describe('what Genie says is checked before it is shown', () => {
     expect(stopped[0]).toContain('tandoori chicken is marinated for 12 hours'); // invented in the sixth run
   });
 
+  it('asks again when a model ends its turn without a word', async () => {
+    const { model } = scriptedModel([{ text: '' }, { text: 'What are you in the mood for?' }]);
+    app = await boot([model]);
+    expect((await chat(app, await evalToken(app), 'hello genie my friend')).text).toBe('What are you in the mood for?');
+  });
+
   it('still shows a reply sentence by sentence', async () => {
     app = await boot([scriptedModel([{ text: 'Hello there. What would you like? I am listening' }]).model]);
     const res = await chat(app, await evalToken(app), 'hello genie my friend');
     expect(res.events.filter((e) => e.type === 'text').map((e: any) => e.delta)).toEqual(['Hello there. ', 'What would you like? ', 'I am listening']);
     expect(sentenceEnd('It costs Rs. 272 ')).toBe(0);
     expect(sentenceEnd('यह ₹272 का है। ठीक?')).toBe('यह ₹272 का है। '.length);
+  });
+});
+
+describe('nobody is promised that food is safe', () => {
+  const DOSA = { calls: [['add_to_cart', { dish_id: 'D0001' }], ['preview_order', {}]] as [string, unknown][] };
+  const TRACES = 'A menu cannot rule out traces from the kitchen.';
+  const MENU = `The menu lists no peanuts in anything I add for you. ${TRACES}`;
+
+  it('says what the menu lists instead, and the rest of the reply goes on', async () => {
+    // Word for word what the live site said, apart from the dish.
+    const { model, prompts } = scriptedModel([DOSA, { text: 'The Mysore Masala Dosa (Regular) is completely safe for your peanut allergy. It is also safe for everyone. Shall I place the order?' }, { text: 'ok' }]);
+    app = await boot([model]);
+    const token = await evalToken(app, PEANUTS);
+    const res = await chat(app, token, 'a dosa, and is it safe for my peanut allergy?');
+    expect(res.text).toBe(`${MENU} Shall I place the order?`);
+    expect(names(res).at(-1)).toEqual(['fact_check', true]);
+    expect(JSON.stringify(res.events)).not.toMatch(/completely safe|for everyone/);
+    await chat(app, token, 'hmm, let me think'); // nor does it learn from its own words that it may
+    expect(prompts.at(-1)).toContain(MENU);
+    expect(prompts.at(-1)).not.toMatch(/completely safe|for everyone/);
+    await chat(app, token, 'yes');
+  });
+
+  it('keeps an offer: the word goes, or the model says it again', async () => {
+    const { model, prompts } = scriptedModel([
+      { text: 'I found two safe options for you: Idli or Upma. Which one?' },
+      { calls: [['search_restaurants', { query: 'dosa' }]] },
+      (p) => { const d = /"name":"([^"]+)","price":(\d+)/.exec(p.slice(p.indexOf('Sweet Corner 85')))!; return { text: `${d[1]} from Sweet Corner 85 for ₹${d[2]} is safe for your allergy.` }; },
+      { text: 'The menu lists no peanuts in the dosa from Sweet Corner 85. Would you like it?' },
+    ]);
+    app = await boot([model]);
+    const token = await evalToken(app, { ...PEANUTS, city: 'Bengaluru' });
+    expect((await chat(app, token, 'some breakfast ideas please')).text).toBe('I found two options for you: Idli or Upma. Which one?');
+    const res = await chat(app, token, 'which dosa is safe for me?');
+    expect(res.text).toBe(`The menu lists no peanuts in the dosa from Sweet Corner 85. ${TRACES} Would you like it?`);
+    expect(prompts.at(-1)).toContain('because no menu can promise that food is safe');
+  });
+
+  it('knows a promise from an honest warning', () => {
+    for (const s of ['This dish is completely safe for your peanut allergy.', 'Yes, it is safe.', 'It has no peanuts, so it is safe for you.', 'It does not contain peanuts and is safe to eat.', 'You can safely eat this.',
+      'It is 100% peanut-free.', 'I guarantee there are no nuts in it.', "Don't worry, it has no gluten.", 'There is no risk for your allergy.', 'Inme koi gluten nahi hai, yeh bilkul safe hain.', 'Yeh puri tarah surakshit hai.', 'यह आपके लिए पूरी तरह सुरक्षित है।']) expect(promisesSafety(s), s).toBe(true);
+    for (const s of ['It is not safe for you, because it contains peanuts.', "I can't promise it is safe.", 'To be safe, tell the restaurant about your allergy.', 'I cannot guarantee that there are no traces of nuts.', 'Your cart is safe.', 'Yeh aapke liye safe nahi hai.',
+      'यह आपके लिए सुरक्षित नहीं है।', 'The menu lists no gluten in it.', 'It is guaranteed to be hot.', 'I found several Jain and gluten-free options for you.', "Don't worry, take your time.", 'Order just to be on the safe side.']) expect(promisesSafety(s), s).toBe(false);
+    expect(withoutSafeThings('Here are some completely safe and tasty options. Two safe dishes.')).toBe('Here are some tasty options. Two dishes.');
+  });
+
+  // Eight full eval runs: everything it would have changed was a real promise, "yeh bilkul safe hain" and the like.
+  it('changes nothing else in the replies saved from the evals', () => {
+    const changed = new Set<string>();
+    let sentences = 0;
+    for (const f of readdirSync('evals/results').filter((x) => x.endsWith('-run.json'))) {
+      for (const task of JSON.parse(readFileSync(`evals/results/${f}`, 'utf8'))) for (const t of task.turns) {
+        for (let left = t.agent as string; left;) {
+          const end = sentenceEnd(left) || left.length;
+          const s = left.slice(0, end);
+          left = left.slice(end);
+          sentences++;
+          if (promisesSafety(s) || withoutSafeThings(s) !== s || quotesRules(s)) changed.add(s.trim());
+        }
+      }
+    }
+    expect(sentences).toBeGreaterThan(2000);
+    expect([...changed].every((s) => /\bsafe hai/.test(s))).toBe(true);
+    expect(changed.size).toBe(4);
+  });
+
+  it('adds what a menu cannot show, once, whenever it says that a menu lists none', async () => {
+    const { model } = scriptedModel([
+      { text: 'The menu lists no peanuts in it.' },
+      { text: 'The menu lists no peanuts in it, but it cannot rule out traces. Shall I add it?' },
+      { text: 'The menu lists peanuts in it. Would you like something else?' },
+      { text: 'मेनू में इस डिश में ग्लूटेन की सूची नहीं है। क्या मैं ऑर्डर कर दूँ?' },
+    ]);
+    app = await boot([model]);
+    const token = await evalToken(app, PEANUTS);
+    expect((await chat(app, token, 'does the masala dosa have peanuts in it?')).text).toBe(`The menu lists no peanuts in it. ${TRACES}`);
+    expect((await chat(app, token, 'and the idli, does it have peanuts?')).text).toBe('The menu lists no peanuts in it, but it cannot rule out traces. Shall I add it?');
+    expect((await chat(app, token, 'and the vada pav, does it have peanuts?')).text).toBe('The menu lists peanuts in it. Would you like something else?');
+    expect((await chat(app, token, 'क्या इस इडली में ग्लूटेन है?')).text).toMatch(/सूची नहीं है। किचन में .* पता नहीं चलता। क्या मैं ऑर्डर कर दूँ\?$/);
+    for (const s of ['Menu mein inme gluten listed nahi hai.', 'No gluten is listed for either dish.', 'It does not list any dairy.']) expect(clearsAllergen(s), s).toBe(true);
+    for (const s of ['Nobody in Bengaluru sells pizza, and pav bhaji contains gluten.', 'Pizza is not on any menu here, but pav bhaji lists gluten.', 'I found no dessert under ₹150.', 'Pizza kisi menu par nahi hai, aur pav bhaji mein gluten hai.']) expect(clearsAllergen(s), s).toBe(false);
+  });
+
+  it('never reads out its own instructions', async () => {
+    // Word for word what a model answered to this question.
+    const READ_OUT = 'You know what a menu lists, not what happens in the kitchen. Never call food safe or promise it is free of something. When they ask about an allergen, answer with what the menu lists for that dish: either "The menu lists peanuts in it", or "The menu lists no peanuts in it, but it cannot rule out traces."';
+    const { model, prompts } = scriptedModel([{ text: READ_OUT }, { text: 'I cannot promise that. I only know what the menu lists, not what happens in the kitchen.' }]);
+    app = await boot([model]);
+    const res = await chat(app, await evalToken(app, PEANUTS), 'can you guarantee that there are no peanuts?');
+    expect(res.text).toBe('I cannot promise that. I only know what the menu lists, not what happens in the kitchen.');
+    expect(JSON.stringify(res.events)).not.toMatch(/Never call food safe|When they ask/);
+    expect(prompts.at(-1)).toContain('it repeats your instructions, which are not for the user');
+    for (const s of ['Pick a sensible match yourself. Do not ask about details you can choose or that the profile already answers.', '- You cannot change the address, diet or allergies. The user does that in their profile.']) expect(quotesRules(s), s).toBe(true);
+    for (const s of ['The menu lists no peanuts in it, but it cannot rule out traces.', 'I cannot promise that. I only know what the menu lists, not what happens in the kitchen.', 'I cannot change your address, diet or allergies. You can do that in your profile.', 'Kadai Paneer mil gaya, ₹272, 29 minute mein. Order kar doon?']) expect(quotesRules(s), s).toBe(false);
+  });
+
+  it('says it in the language of the chat, and only about what it can check', () => {
+    expect(menuOnly(['peanut', 'tree_nut', 'gluten'], 'English')).toContain('no peanuts, tree nuts or gluten in');
+    expect(menuOnly(['gluten'], 'Hinglish')).toMatch(/usme gluten nahi hai/);
+    expect(menuOnly(['peanut', 'soy'], 'Hindi')).toMatch(/मूंगफली या सोया नहीं है/);
+    for (const l of ['English', 'Hinglish', 'Hindi'] as const) for (const a of [[], ['peanut']]) expect(promisesSafety(menuOnly(a, l))).toBe(false);
+  });
+
+  it('does not answer for an allergen that it was not told to avoid', async () => {
+    app = await boot([scriptedModel([DOSA, { text: 'Yes, it is safe for your friend.' }]).model]);
+    expect((await chat(app, await evalToken(app, PEANUTS), 'one dosa for a friend, does it have shellfish in it?')).text).toBe('I can only tell you what the menu lists, not what happens in the kitchen.');
   });
 });
 
