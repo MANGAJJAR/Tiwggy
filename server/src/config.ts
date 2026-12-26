@@ -6,10 +6,16 @@ const int = (name: string, fallback: number) => {
   return n;
 };
 
+/** Vercel lets you put a prefix before the names a connected database gets, such as STORAGE_DATABASE_URL, so those count too. */
+export function findDatabaseUrl(env: Record<string, string | undefined>): string {
+  const prefixed = Object.keys(env).sort().find((name) => /_(DATABASE|POSTGRES)_URL$/.test(name) && /^postgres(ql)?:\/\//.test(env[name] ?? ''));
+  return env.DATABASE_URL || env.POSTGRES_URL || (prefixed ? env[prefixed]! : '');
+}
+
 export const config = {
   port: int('PORT', 8787),
   /** Postgres connection string. Empty = embedded Postgres (PGlite) under .data/, which needs no install. */
-  databaseUrl: process.env.DATABASE_URL || process.env.POSTGRES_URL || '',
+  databaseUrl: findDatabaseUrl(process.env),
   pgliteDir: process.env.PGLITE_DIR ?? '.data/pg',
   production: process.env.NODE_ENV === 'production',
 
