@@ -30,23 +30,9 @@ It is one TypeScript service in three parts:
 
 ## How it stays safe
 
-```mermaid
-%%{init: {"flowchart": {"rankSpacing": 26, "nodeSpacing": 26}}}%%
-flowchart LR
-  A["Any MCP<br>assistant"] --> M["MCP server<br>one token<br>per user"]
-  G["Genie,<br>the web chat"] --> M
-  M --> R{"Fits your diet,<br>allergies and limit?<br>Open now?"}
-  R -- no --> X["Refused,<br>with the reason"]
-  R -- yes --> P["preview_order<br>an id for this<br>exact cart"]
-  P --> Y(["Your yes"])
-  Y --> O["place_order<br>checks it<br>all again"]
-  classDef code fill:#0f5b3e,stroke:#0f5b3e,color:#ffffff
-  classDef you fill:#ffc01f,stroke:#ffc01f,color:#10231a
-  class M,R,P,O,X code
-  class Y you
-```
+![Any assistant that speaks MCP, or Genie, calls the MCP server with one token per user. The server checks whether the dish fits the diet, allergies and limit and whether the restaurant is open. If not, the call is refused with the reason and nothing is ordered. If it fits, preview_order gives an id for this exact cart for 10 minutes. After your yes, place_order checks the id, the cart and every rule again.](docs/safety.png)
 
-Green is code. Yellow is you.
+The white steps are code. The yellow one is you.
 
 - **Diet and allergens.** One function decides, and search, menus, the cart, the preview and the order all call it. Nothing said in a chat can loosen it.
 - **The confirmation id.** Random, tied to one user and one exact cart, good for one order and for 10 minutes. [Why it lives in code](ARCHITECTURE.md#why-the-confirmation-id-lives-in-code).
