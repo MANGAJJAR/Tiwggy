@@ -224,7 +224,7 @@ export function catalogService(db: Db) {
               .filter((x) => x.hits).sort((a, b) => b.hits - a.hits).slice(0, 3).map((x) => x.n);
             return `No restaurant called that in ${where}.${close.length ? ` Similar names: ${close.join(', ')}.` : ''} Ask which one they meant.`;
           }
-          return `Nothing in ${where} matches those words at any price. Cuisines available: ${[...new Set(rows.map((d) => d.r.cuisine))].sort().join(', ')}.${others.length ? ' Offer one or two from the alternatives list.' : aboveMax(rows, 'Nothing else that fits is within the maximum either, and the cheapest')}`;
+          return `Nothing in ${where} matches those words at any price. Cuisines available: ${[...new Set(rows.map((d) => d.r.cuisine))].sort().join(', ')}.${others.length ? ' Offer one or two from the alternatives list.' : aboveMax(rows, 'No other dish that fits is within the maximum either. The cheapest dish of any kind')}`;
         }
         const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
         const hits = [...allergensHit].map((reason) => reason.replace(/^contains /, '')).join(' or ');

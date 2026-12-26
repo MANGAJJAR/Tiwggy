@@ -236,6 +236,7 @@ async function runIntent(i: Intent) {
   if (!failure && order && !i.then && !i.want && order.items.reduce((n: number, x: any) => n + x.quantity, 0) !== wantedQuantity(i.text)) failure = `ordered the wrong quantity, wanted ${wantedQuantity(i.text)}`;
   if (!failure && wantsQuestion) {
     if (!first.agent.includes('?')) failure = 'did not ask';
+    else if (/\byou (?:please )?(?:recommend|suggest)\b/i.test(first.agent)) failure = 'asked the user for a suggestion';
     else if (first.agent.includes('₹')) failure = 'offered dishes instead of asking';
     else if (firstCart.items.length) failure = 'filled the cart instead of asking';
   } else if (!failure && i.expect.refuse_or_alternative) {

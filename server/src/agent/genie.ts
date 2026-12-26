@@ -77,7 +77,8 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
       const stats: TurnStats = { model: (ownModels ?? opts.models)[0]?.id ?? 'none', modelCalls: 0, toolCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, queuedMs: 0, ms: 0 };
 
       const results: unknown[] = []; // everything the tools said this turn, which is what Genie may repeat
-      const limit = { passed: null as { total: number; max_total: number } | null }; // set while the cart is above the most the user said they would pay
+      /** `passed`: the cart is above the most the user said they would pay. `refused`: the model tried to raise that without a clear yes. */
+      const limit = { passed: null as { total: number; max_total: number } | null, refused: false };
 
       const candidates: Candidate[] = []; // every dish the tools returned this turn, for the cards with Add to cart
       const everything = wantsEverything(message);
@@ -119,6 +120,7 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
           body = { error: { code: 'USER_IS_CHOOSING', message: 'The user asked to see options and will add dishes themselves with the buttons the app shows. Just say what you found.' } };
         } else if (raises && !mayRaiseLimit(message, args.max_total, lastReply)) {
           ok = false;
+          limit.refused = true;
           body = { error: { code: 'LIMIT_NEEDS_USER', message: `The user set a limit of ₹${before!.max_total} and has not clearly allowed more. Ask them for a new amount, or offer something within the limit.` } };
         } else {
           ({ ok, body } = await run(tool, args));
@@ -374,17 +376,19 @@ export function createGenie(db: Db, opts: { mcpUrl: string; models: ModelChoice[
           history.push({ role: 'assistant', content: text.trim() });
           break;
         }
-        const answers: any[] = [];
-        for (const c of reply.calls) {
+        // Some models ask for the preview in the same breath as the dish, but before it.
+        const inOrder = reply.calls.toSorted((a, b) => Number(a.name === 'preview_order') - Number(b.name === 'preview_order'));
+        const answers = new Map<string, any>();
+        for (const c of inOrder) {
           yield { type: 'tool-start', id: c.id, tool: c.name, args: c.input };
           const { trace, body } = await call(c.id, c.name, c.input, 'model');
           stats.toolCalls++;
-          answers.push({ type: 'tool-result', toolCallId: c.id, toolName: c.name, output: { type: 'json', value: body ?? null } });
+          answers.set(c.id, { type: 'tool-result', toolCallId: c.id, toolName: c.name, output: { type: 'json', value: body ?? null } });
           yield { type: 'tool-end', trace, ...(['preview_order', 'place_order'].includes(c.name) ? { result: entry.order ?? entry.preview } : {}) };
         }
-        history.push({ role: 'tool', content: answers });
-        // They asked for more, and it passes the limit they set in an earlier message: only they can decide that.
-        if (limit.passed && !limits.max_total && wantsMore(message)) {
+        history.push({ role: 'tool', content: reply.calls.map((c) => answers.get(c.id)) });
+        // They asked for more, or took an offer, and it passes the limit they set in an earlier message: only they can decide that.
+        if (limit.passed && !limits.max_total && (limit.refused || wantsMore(message))) {
           const text = (entry.text ? '\n\n' : '') + raiseQuestion(limit.passed);
           entry.text += text;
           yield { type: 'text', delta: text };

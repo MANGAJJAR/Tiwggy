@@ -8,6 +8,7 @@ What changed in each upload, newest first.
 - **"Make it two" above your limit:** Genie asks if it should raise the limit, and the cart has a button for it.
 - **Search no longer mixes up food and restaurant names:** "dosa" in Delhi used to find pav bhaji, because it is sold at "Dosa Cafe 21". "Non veg" now finds meat and fish. A check of every cuisine and 33 everyday words in all six cities now matches the raw data.
 - **Only the price is too high?** Search names the cheapest dish that fits, so Genie can ask if you want to go above your limit.
+- **"Something nice"** now always gets one clear question. Once, Genie had asked the customer to recommend something.
 - **Track or cancel without AI:** "where is my order?" and "cancel my order" are answered at once, even when the AI is busy.
 - **Genie's AI is on** on the live site.
 - **Database connected:** the live site now uses a shared Neon database. 25 of 25 test orders finished one at a time, and 15 of 15 at once. Before, it was 14 of 25 and 1 of 15.

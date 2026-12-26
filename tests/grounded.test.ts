@@ -140,6 +140,22 @@ describe('a limit the user set', () => {
     expect((await (await mcp(app, token)).ok('view_cart')).limits.max_total).toBe(400);
   });
 
+  it('is asked about when they take an offer above it', async () => {
+    const { model } = scriptedModel([
+      { text: 'Nothing is under ₹150. Would you like to go above it?' },
+      { calls: [['set_order_limits', { max_total: 343 }], ['add_to_cart', { dish_id: 'D0001' }], ['preview_order', {}]] },
+    ]);
+    app = await boot([model]);
+    const token = await evalToken(app);
+    await chat(app, token, 'a dosa under 150');
+    const took = await chat(app, token, 'ok, go with the one you found');
+    expect(names(took)).toEqual([['set_order_limits', false], ['add_to_cart', true], ['preview_order', false]]);
+    expect(took.text).toBe('That comes to ₹343, above the ₹150 you set for this order. Shall I raise your limit to ₹343?');
+    expect((await chat(app, token, 'yes')).text).toContain('Shall I place this order?');
+    await chat(app, token, 'yes');
+    expect((await orders(token))[0]).toMatchObject({ total: 343 });
+  });
+
   it('is asked about when the model adds what they asked for, but not on a swap', async () => {
     const more = { calls: [['update_cart_item', { dish_id: 'D0001', quantity: 2 }], ['preview_order', {}]] as [string, unknown][] };
     const { model } = scriptedModel([DOSA, { text: 'ok' }, more, more, { text: 'Nothing milder fits your limit.' }]);

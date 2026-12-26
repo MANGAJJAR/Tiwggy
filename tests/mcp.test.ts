@@ -212,7 +212,7 @@ describe('guardrails', () => {
     // Nobody in Hyderabad sells desserts, and nothing else fits ₹150 either.
     const dessert = await u.ok('search_restaurants', { query: 'dessert', max_price: 150 });
     expect(dessert).toMatchObject({ total_dishes: 0, alternatives: [] });
-    expect(dessert.note).toMatch(new RegExp(`^Nothing in Hyderabad matches those words at any price\\..* the cheapest is .+ for ₹${await lowest()}, above the ₹150 maximum\\.`));
+    expect(dessert.note).toMatch(new RegExp(`^Nothing in Hyderabad matches those words at any price\\..* The cheapest dish of any kind is .+ for ₹${await lowest()}, above the ₹150 maximum\\.`));
     const plenty = await u.ok('search_restaurants', { query: 'biryani', max_price: 5000 });
     expect(plenty.note).not.toContain('cheapest');
   });

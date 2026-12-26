@@ -73,6 +73,16 @@ it('keeps a live preview whenever Genie asks for a yes, even if the model forgot
   expect(await orders(token)).toHaveLength(1);
 });
 
+it('previews after adding, even when the model asks for it the other way round', async () => {
+  const { model, prompts } = scriptedModel([{ calls: [['preview_order', {}], ['add_to_cart', { dish_id: 'D0001' }]] }, ASK]);
+  app = await boot([model]);
+  const token = await evalToken(app);
+  expect(names(await chat(app, token, 'a masala dosa'))).toEqual([['add_to_cart', true], ['preview_order', true]]);
+  expect(prompts[1]).not.toContain('The cart is empty');
+  await chat(app, token, 'yes');
+  expect(await orders(token)).toHaveLength(1);
+});
+
 it('finishes the reply itself when the model fails after the new preview is ready', async () => {
   let calls = 0;
   const { model } = scriptedModel([DOSA]);
