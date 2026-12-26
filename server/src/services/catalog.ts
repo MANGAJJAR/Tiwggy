@@ -27,6 +27,8 @@ const STOPWORDS = new Set(['a', 'an', 'the', 'some', 'any', 'and', 'or', 'with',
   'something', 'light', 'nice', 'good', 'meal', 'lunch', 'dinner', 'breakfast', 'snack']);
 /** Words a model tends to put in `query` that are really filters, not names. */
 const VEG_WORDS = new Set(['veg', 'vegetarian', 'veggie']);
+/** "Non veg" is a wish for meat or fish, not the word "veg". */
+const NON_VEG = /\bnon[\s-]?veg(?:etarian|gie)?\b/giu;
 const SPICY_WORDS = new Set(['spicy', 'teekha', 'tikha', 'hot']);
 /** "gluten free", "dairy-free", "without egg", "no soy" inside a query are allergens to avoid, not dish names. */
 const FREE_FROM = /\b([a-z]+(?: nuts?)?)[ -]free\b|\b(?:no|without) ([a-z]+(?: nuts?)?)\b/giu;
@@ -55,6 +57,11 @@ export function catalogService(db: Db) {
     if (!rows[0]) throw new TwiggyError('NOT_FOUND', `No restaurant with id "${id.slice(0, 20)}". Use an id from search_restaurants.`);
     return rows[0];
   }
+  let foods: Promise<Set<string>> | undefined;
+  /** Every word that names a dish or a cuisine somewhere on Twiggy. Menus do not change while the server runs. */
+  const foodWords = () => (foods ??= db.query<{ name: string; cuisine: string }>('select distinct d.name, r.cuisine from dishes d join restaurants r on r.id = d.restaurant_id')
+    .then(({ rows }) => new Set(['grill', 'spice', ...rows.flatMap((d) => searchTokens(`${d.name.replace(/ \((?:Large|Regular|Combo|Special)\)$/, '')} ${d.cuisine}`))]))
+    .catch((err) => { foods = undefined; throw err; })); // a failed read is not kept
 
   return {
     restaurant,
@@ -86,10 +93,12 @@ export function catalogService(db: Db) {
                 json_build_object(${RESTAURANT_COLS.split(', ').map((c) => `'${c}', r.${c}`).join(', ')}) as r
          from dishes d join restaurants r on r.id = d.restaurant_id where r.city = $1`, [user.profile.city]);
 
-      const freeFrom = [...(input.query ?? '').matchAll(FREE_FROM)].map((m) => (m[1] ?? m[2])!);
+      const asked = (input.query ?? '').replace(NON_VEG, ' '), askedCuisine = (input.cuisine ?? '').replace(NON_VEG, ' ');
+      const meatOnly = asked !== (input.query ?? '') || askedCuisine !== (input.cuisine ?? '');
+      const freeFrom = [...asked.matchAll(FREE_FROM)].map((m) => (m[1] ?? m[2])!);
       const isFilter = (w: string) => VEG_WORDS.has(w) || SPICY_WORDS.has(w) || w === 'jain';
-      const inQuery = searchTokens((input.query ?? '').replace(FREE_FROM, ' '));
-      const inCuisine = searchTokens(input.cuisine ?? '');
+      const inQuery = searchTokens(asked.replace(FREE_FROM, ' '));
+      const inCuisine = searchTokens(askedCuisine);
       const words = [...inQuery, ...inCuisine]; // models also send cuisine: "Jain"
       const menuWords = new Set(rows.flatMap((d) => searchTokens(`${d.name} ${d.r.cuisine} ${d.r.name}`)));
       const query = inQuery.filter((w) => !isFilter(w)).map((w) => fixTypo(w, menuWords));
@@ -106,12 +115,14 @@ export function catalogService(db: Db) {
       const effective: Rules = { diet, allergens: [...new Set([...rules.allergens, ...normalizeAllergens(freeFrom)])] };
 
       const isDish = (d: (typeof rows)[number]) => matchesAll(query, `${d.name} ${d.r.cuisine}`);
-      // "dosa" means the dish when there is one, not everything sold at "Dosa Co 25". The full name still finds the place.
-      const dishExists = query.length > 0 && rows.some(isDish);
-      const isPlace = (d: (typeof rows)[number]) => matchesAll(query, d.r.name) && (!dishExists || searchTokens(d.r.name).every((t) => query.includes(t)));
+      // Food words alone never mean a place: "dosa" in Delhi is not "Dosa Cafe 21", which sells pav bhaji. "Dosa Cafe" does, and so does the full name.
+      const food = await foodWords();
+      const namesPlace = query.some((t) => !food.has(t));
+      const isPlace = (d: (typeof rows)[number]) => matchesAll(query, d.r.name) && (namesPlace || searchTokens(d.r.name).every((t) => query.includes(t)));
       let relevant = rows.filter((d) =>
         // Either the dish or the restaurant must match by itself: a Chicken Roll at "Biryani Express" is not a chicken biryani.
         (!query.length || isDish(d) || isPlace(d))
+        && (!meatOnly || d.veg_type === 'nonveg')
         && (!cuisine.length || matchesAll(cuisine, d.r.cuisine))
         && (!place.length || matchesAll(place, d.r.name)));
 
@@ -167,6 +178,7 @@ export function catalogService(db: Db) {
       }).sort((a, b) => b.score - a.score || a.r.id.localeCompare(b.r.id));
 
       const limit = input.limit ?? 5;
+      const others = kept.length ? [] : alternatives();
       return {
         restaurants: restaurants.slice(0, limit).map(({ r, top, count }) => ({
           ...publicRestaurant(r, travelMinutes(r, user.profile)),
@@ -175,7 +187,7 @@ export function catalogService(db: Db) {
         })),
         total_restaurants: restaurants.length,
         total_dishes: kept.length,
-        alternatives: kept.length ? [] : alternatives(),
+        alternatives: others,
         excluded: { ...excluded, allergens_found: [...allergensHit], closed_restaurants: [...closed.values()].slice(0, 5) },
         note: (noSuchCuisine ? `No ${input.cuisine} restaurants in ${user.profile.city}, so this covers every cuisine. ` : '') + (missing.length ? `No dish in ${user.profile.city} matches "${missing.join(' ')}". For the rest: ` : '') + explain(),
       };
@@ -212,18 +224,29 @@ export function catalogService(db: Db) {
               .filter((x) => x.hits).sort((a, b) => b.hits - a.hits).slice(0, 3).map((x) => x.n);
             return `No restaurant called that in ${where}.${close.length ? ` Similar names: ${close.join(', ')}.` : ''} Ask which one they meant.`;
           }
-          return `Nothing in ${where} matches those words at any price. Cuisines available: ${[...new Set(rows.map((d) => d.r.cuisine))].sort().join(', ')}. Offer one or two from the alternatives list.`;
+          return `Nothing in ${where} matches those words at any price. Cuisines available: ${[...new Set(rows.map((d) => d.r.cuisine))].sort().join(', ')}.${others.length ? ' Offer one or two from the alternatives list.' : aboveMax(rows, 'Nothing else that fits is within the maximum either, and the cheapest')}`;
         }
+        const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+        const hits = [...allergensHit].map((reason) => reason.replace(/^contains /, '')).join(' or ');
         const why = [
-          excluded.allergen && `${excluded.allergen} dishes ${[...allergensHit].join(' / ')}`,
-          excluded.diet && `${excluded.diet} do not fit the user's diet`,
-          excluded.price && `${excluded.price} are outside the price range`,
-          excluded.spice && `${excluded.spice} are outside the spice range`,
-          excluded.delivery_time && `${excluded.delivery_time} arrive too late`,
-          excluded.rating && `${excluded.rating} are at lower-rated restaurants`,
-          closed.size && `${closed.size} matching restaurants are closed`,
+          excluded.allergen && count(excluded.allergen, `dish contains ${hits}`, `dishes contain ${hits}`),
+          excluded.diet && count(excluded.diet, 'does not fit the user\'s diet', 'do not fit the user\'s diet'),
+          excluded.price && count(excluded.price, 'is outside the price range', 'are outside the price range'),
+          excluded.spice && count(excluded.spice, 'is outside the spice range', 'are outside the spice range'),
+          excluded.delivery_time && count(excluded.delivery_time, 'arrives too late', 'arrive too late'),
+          excluded.rating && count(excluded.rating, 'is at a lower-rated restaurant', 'are at lower-rated restaurants'),
+          closed.size && count(closed.size, 'matching restaurant is closed', 'matching restaurants are closed'),
         ].filter(Boolean);
-        return `Nothing suitable: ${why.join('; ')}. Tell the user why and offer one or two from the alternatives list, if any.`;
+        return `Nothing suitable: ${why.join('; ')}.${aboveMax(relevant, 'The cheapest that fits')} Tell the user why and offer one or two from the alternatives list, if any.`;
+      }
+
+      /** Only the price is in the way: what the cheapest one costs, so the user can decide. It is no alternative, because it does not fit what they asked. */
+      function aboveMax(from: typeof rows, lead: string): string {
+        const max = input.max_price ?? Infinity;
+        const cheapest = from.filter((d) => d.r.is_open && d.price > max && !violations(d, effective).length
+          && d.spice_level >= minSpice && d.spice_level <= (input.max_spice ?? 5) && d.r.rating >= (input.min_rating ?? 0)
+          && d.prep_minutes + travelMinutes(d.r, user.profile) <= (input.max_eta_minutes ?? Infinity)).toSorted((a, b) => a.price - b.price || b.rating - a.rating || a.id.localeCompare(b.id))[0];
+        return cheapest ? ` ${lead} is ${cheapest.name} from ${cheapest.r.name} for ₹${cheapest.price}, above the ₹${max} maximum. Tell the user that price and ask whether to go above their maximum; do not add it before they agree.` : '';
       }
     },
 

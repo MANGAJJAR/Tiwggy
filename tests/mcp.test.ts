@@ -199,7 +199,41 @@ describe('guardrails', () => {
     const res = await (await user(app, { diet: 'veg', allergens: ['gluten'] })).ok('search_restaurants', { query: 'Pav Bhaji Pizza' });
     expect(res.total_dishes).toBe(0);
     expect(res.note).toContain('No dish in Bengaluru matches "pizza"');
-    expect(res.note).toContain('contains gluten');
+    expect(res.note).toMatch(/\d+ dishes contain gluten/);
+  });
+
+  // One of the sample requests. Nothing fits it, and "I found nothing" is a poor answer when one dessert costs a little more.
+  it('names the cheapest dish that fits when only the price is in the way, and never as an alternative', async () => {
+    const u = await user(app, { diet: 'veg', allergens: ['tree_nut'], city: 'Hyderabad' });
+    const lowest = async (query?: string) => Math.min(...(await u.ok('search_restaurants', { ...(query ? { query } : {}), limit: 20, sort_by: 'price' })).restaurants.flatMap((r: any) => r.dishes.map((d: any) => d.price)));
+    const idli = await u.ok('search_restaurants', { query: 'idli', max_price: 100 });
+    expect(idli.total_dishes).toBe(0);
+    expect(idli.note).toMatch(new RegExp(`The cheapest that fits is Idli Sambar.* from .+ for ₹${await lowest('idli')}, above the ₹100 maximum\\.`));
+    // Nobody in Hyderabad sells desserts, and nothing else fits ₹150 either.
+    const dessert = await u.ok('search_restaurants', { query: 'dessert', max_price: 150 });
+    expect(dessert).toMatchObject({ total_dishes: 0, alternatives: [] });
+    expect(dessert.note).toMatch(new RegExp(`^Nothing in Hyderabad matches those words at any price\\..* the cheapest is .+ for ₹${await lowest()}, above the ₹150 maximum\\.`));
+    const plenty = await u.ok('search_restaurants', { query: 'biryani', max_price: 5000 });
+    expect(plenty.note).not.toContain('cheapest');
+  });
+
+  it('never takes a food word for a restaurant\'s name', async () => {
+    const delhi = await user(app, { city: 'Delhi' }), bengaluru = await user(app);
+    const found = async (u: typeof delhi, query: string) => (await u.ok('search_restaurants', { query })).restaurants.map((r: any) => r.name);
+    expect(await found(delhi, 'dosa')).toEqual([]); // "Dosa Cafe 21" sells pav bhaji
+    expect(await found(bengaluru, 'biryani')).toEqual([]); // "Biryani Express 31" sells desserts
+    expect(await found(delhi, 'something sweet')).not.toContain('Sweet House 27');
+    expect(await found(delhi, 'dosa cafe')).toContain('Dosa Cafe 21'); // now they do mean the place
+    expect(await found(bengaluru, 'Biryani Express 31')).toEqual(['Biryani Express 31']);
+  });
+
+  it('reads "non veg" as a wish for meat or fish, and still keeps the diet', async () => {
+    const all = async (profile: object, query: string) => (await (await user(app, { city: 'Mumbai', ...profile })).ok('search_restaurants', { query, limit: 20 }));
+    const meat = await all({}, 'something non veg');
+    expect(meat.total_dishes).toBeGreaterThan(50);
+    expect(meat.restaurants.flatMap((r: any) => r.dishes).every((d: any) => d.veg_type === 'nonveg')).toBe(true);
+    expect((await all({}, 'non-veg biryani')).restaurants.flatMap((r: any) => r.dishes).every((d: any) => /Biryani/.test(d.name) && d.veg_type === 'nonveg')).toBe(true);
+    expect(await all({ diet: 'veg' }, 'non veg')).toMatchObject({ total_dishes: 0, note: expect.stringContaining("do not fit the user's diet") });
   });
 
   it('does not match half of a query to the dish and half to the restaurant name', async () => {

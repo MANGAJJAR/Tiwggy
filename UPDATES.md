@@ -6,6 +6,8 @@ What changed in each upload, newest first.
 
 - **Genie can no longer invent food:** it once offered "nut laddu from Urban Platter for ₹249", which does not exist. Now every sentence is checked against the real menus before you see it.
 - **"Make it two" above your limit:** Genie asks if it should raise the limit, and the cart has a button for it.
+- **Search no longer mixes up food and restaurant names:** "dosa" in Delhi used to find pav bhaji, because it is sold at "Dosa Cafe 21". "Non veg" now finds meat and fish. All 246 searches in a check across the six cities match the raw data.
+- **Only the price is too high?** Search names the cheapest dish that fits, so Genie can ask if you want to go above your limit.
 - **Track or cancel without AI:** "where is my order?" and "cancel my order" are answered at once, even when the AI is busy.
 - **Genie's AI is on** on the live site.
 - **Database connected:** the live site now uses a shared Neon database. 25 of 25 test orders finished one at a time, and 15 of 15 at once. Before, it was 14 of 25 and 1 of 15.
