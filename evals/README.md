@@ -122,7 +122,7 @@ After these changes the tasks they touch, and the one that met the outage, were 
 
 Run over all 1,283 saved replies, the new check changes the five that made that promise and nothing else. The live question is now task H18.
 
-A tenth full run stopped after 40 of 67 tasks, when the day's free AI limit ran out. By then 35 had passed, four had met an outage, and one lunch request had been offered a choice instead of a preview. On the final version that request and the four allergy tasks (X6, H13, H16, H18) passed.
+A tenth full run stopped after 40 of 67 tasks, when the day's free AI limit ran out. By then 35 had passed, four had met an outage, and one lunch request had been offered a choice instead of a preview. After these changes that request and the four allergy tasks (X6, H13, H16, H18) passed.
 
 ## How the numbers are measured
 
