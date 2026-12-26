@@ -6,7 +6,7 @@ What changed in each upload, newest first.
 
 - **Genie no longer calls food "safe":** it once told a guest that a dish was "completely safe for your peanut allergy", but it only knows what the menu lists. Now it says "The menu lists no peanuts in it, but it cannot rule out traces". Code rewords any promise that slips through, in English, Hinglish and Hindi, and the checks on each order say "No peanut listed".
 - **Genie cannot read out its instructions:** asked for a guarantee during testing, the AI recited its own rules. Code now stops that before anyone sees it.
-- **The cart empties at once after an order:** a slow answer could bring the finished order back into the cart for a few seconds. The plate also fills while Genie is still writing, instead of after its last word.
+- **The cart empties at once after an order:** a slow answer could bring the finished order back into the cart for a few seconds. The plate also fills while Genie is still writing, instead of after its last word. On a phone, the bar at the bottom now says "Order placed" or "Your food is cooking", not "on its way" from the first second.
 - **No more "I lost my train of thought":** when the AI sends an empty answer, Genie asks it again instead of asking you.
 - **New README:** it opens with a recording of a real order, then shows where each point of the brief is, how to get a test token and how to connect an assistant. The story of all nine eval runs moved to [evals/README.md](evals/README.md).
 - **Genie can no longer invent food:** it once offered "nut laddu from Urban Platter for ₹249", which does not exist. Now every sentence is checked against the real menus before you see it.

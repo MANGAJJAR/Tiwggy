@@ -196,6 +196,9 @@ legend { font-weight: 600; padding: 0; margin-bottom: 2px; }
 .track .done::before, .track .now::before, .track .done::after, .track li.now::after { background: var(--leaf); }
 .track .now { color: var(--ink); font-weight: 700; }
 .track .now::before { background: var(--turmeric); box-shadow: 0 0 0 3px var(--leaf); }
+/* Under the cart the five labels share a narrow card. */
+.order { container-type: inline-size; }
+@container (max-width: 330px) { .track { font-size: .72rem; } }
 .need-key { display: grid; gap: 12px; justify-items: start; background: var(--leaf-tint); border-radius: 18px; padding: 16px 20px; max-width: 560px; }
 
 /* One wide field and one round button: mic, stop or send */

@@ -11,6 +11,7 @@ import { Icon } from './bits';
 import { Chat } from './Chat';
 import { GroupPage } from './Group';
 import { OrdersDialog } from './Orders';
+import { ORDER_NOW } from './OrderCard';
 import { RoguePage } from './Rogue';
 import { speak } from './voice';
 
@@ -132,7 +133,7 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
   /** The button on an order in the chat. It names the order, so no model has to work out which one is meant. */
   const cancel = (order: Order) => void api(`/orders/${order.order_id}/cancel`, 'POST', {}).then(refreshOrders, (e) => setError((e as Error).message));
 
-  /** The newest order still on its way, shown under the cart. */
+  /** The newest order that has not arrived yet, shown under the cart. */
   const active = Object.values(orders).filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED').sort((a, b) => b.placed_at.localeCompare(a.placed_at))[0];
   const shown = entries.map((e) => (e.order && orders[e.order.order_id] ? { ...e, order: orders[e.order.order_id] } : e));
   return (
@@ -158,7 +159,7 @@ function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) 
         {asks.map((a) => <ApprovalCard key={a.id} ask={a} onDone={(approved) => { void refreshAsks(); void refreshCart(); void refreshOrders().then(() => { if (approved) setDialog('orders'); }); }} />)}
       </Chat>
       <aside className={`leaf ${billOpen ? 'open' : ''} ${cart?.item_count || active ? '' : 'idle'}`}>
-        <button className="leaf-handle" aria-expanded={billOpen} onClick={() => setBillOpen(!billOpen)}><span>{cart?.item_count ? `${cart.item_count} in cart, ${rupees(cart.total)}` : active ? 'Your order is on its way' : 'Cart is empty'}</span><span>{billOpen ? 'Close' : cart?.item_count ? 'View cart' : 'Track it'}</span></button>
+        <button className="leaf-handle" aria-expanded={billOpen} onClick={() => setBillOpen(!billOpen)}><span>{cart?.item_count ? `${cart.item_count} in cart, ${rupees(cart.total)}` : active ? ORDER_NOW[active.status] ?? 'Your order' : 'Cart is empty'}</span><span>{billOpen ? 'Close' : cart?.item_count ? 'View cart' : 'Track it'}</span></button>
         <Bill cart={cart} onCart={showCart} active={active} onMore={!busy ? () => void say('Show me more from here') : undefined} onOrdered={() => { void refreshCart(); void refreshOrders(); }} />
       </aside>
       {dialog === 'orders' && <OrdersDialog orders={Object.values(orders).sort((a, b) => b.placed_at.localeCompare(a.placed_at))} cart={cart} busy={busy} onCart={showCart} onReview={() => setBillOpen(true)} onClose={() => setDialog(null)} />}

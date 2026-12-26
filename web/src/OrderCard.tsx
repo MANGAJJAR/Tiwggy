@@ -3,6 +3,9 @@ import { Food } from './Food';
 
 const STAGES = [['PLACED', 'Placed'], ['ACCEPTED', 'Accepted'], ['PREPARING', 'Cooking'], ['OUT_FOR_DELIVERY', 'On the way'], ['DELIVERED', 'Delivered']] as const;
 
+/** The same in one line, for the bar at the bottom of a phone. */
+export const ORDER_NOW: Record<string, string> = { PLACED: 'Order placed', ACCEPTED: 'Order accepted', PREPARING: 'Your food is cooking', OUT_FOR_DELIVERY: 'Your order is on its way' };
+
 /** One order and where it is now. The status is pushed from the server. */
 export function OrderCard({ order, onCancel }: { order: Order; onCancel: () => void }) {
   const at = STAGES.findIndex(([s]) => s === order.status);
