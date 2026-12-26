@@ -151,7 +151,7 @@ export function authService(db: Db) {
            from tokens t join users u on u.id = t.user_id join profiles p on p.user_id = u.id
            where t.token_hash = $1 and t.expires_at > now()`, [sha256(token)])
         : { rows: [] };
-      if (!rows[0]) throw new TwiggyError('UNAUTHORIZED', 'Missing, unknown or expired bearer token.');
+      if (!rows[0]) throw new TwiggyError('UNAUTHORIZED', 'Missing, unknown or expired bearer token.', { session_ended: true });
       const { id, email, name, kind, label, ask_first, ...profile } = rows[0];
       return { id, email, name, profile, via: { kind, label, ask_first } };
     },

@@ -30,12 +30,21 @@ export class ApiError extends Error {
   constructor(status: number, message: string, error?: any) { super(message); this.status = status; this.code = error?.code ?? ''; this.details = error ?? {}; }
 }
 
+/** Sent when the server no longer knows this session, so the page can go back to signing in. */
+export const SESSION_ENDED = 'session-ended';
+/** The server's refusal as an error. Its words about tokens are for programs; a person gets plainer ones. */
+function refusal(status: number, error: any, fallback: string) {
+  if (!error?.session_ended) return new ApiError(status, error?.message ?? fallback, error);
+  window.dispatchEvent(new Event(SESSION_ENDED));
+  return new ApiError(status, 'Your session has ended. Sign in again, or start a new guest session.', error);
+}
+
 export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
   }).catch(() => { throw new ApiError(0, 'Could not reach Twiggy. Check your connection and try again.'); });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data?.error?.message ?? 'Something went wrong. Try again.', data?.error);
+  if (!res.ok) throw refusal(res.status, data?.error, 'Something went wrong. Try again.');
   return data as T;
 }
 
@@ -57,7 +66,7 @@ export async function checkAiKey(k: AiKey): Promise<string> {
 /** Reads the chat reply as it streams. */
 export async function streamChat(message: string, onEvent: (event: any) => void) {
   const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...aiHeaders(savedAiKey()) }, body: JSON.stringify({ message }) });
-  if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null))?.error?.message ?? 'Genie is not available right now.');
+  if (!res.ok) throw refusal(res.status, (await res.json().catch(() => null))?.error, 'Genie is not available right now.');
   await readEvents(res, onEvent);
 }
 

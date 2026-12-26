@@ -27,6 +27,9 @@ describe('accounts', () => {
     expect((await send('/api/me/profile', { ...profile, diet: 'jain' }, session, 'PUT')).status).toBe(200);
     await send('/api/auth/logout', {}, session);
     expect((await fetch(`${app.url}/api/me`, { headers: session })).status).toBe(401);
+    // The page tells an ended session from a wrong password by this flag.
+    expect((await (await fetch(`${app.url}/api/me`, { headers: session })).json()).error.session_ended).toBe(true);
+    expect((await (await send('/api/auth/login', { email: 'a@test.dev', password: 'wrong wrong' })).json()).error.session_ended).toBeUndefined();
   });
 
   it('resets a forgotten password with the recovery code, once, and signs everything else out', async () => {

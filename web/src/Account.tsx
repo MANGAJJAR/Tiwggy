@@ -75,8 +75,8 @@ type Mode = 'plate' | 'account' | 'login' | 'reset';
 const TITLE: Record<Mode, string> = { plate: 'Set your plate', account: 'Save your plate', login: 'Welcome back', reset: 'Set a new password' };
 const ACTION: Record<Mode, string> = { plate: 'Next', account: 'Create account', login: 'Sign in', reset: 'Change password' };
 
-export function Welcome({ meta, onDone }: { meta: Meta; onDone: () => void }) {
-  const [mode, setMode] = useState<Mode>('plate');
+export function Welcome({ meta, ended, onDone }: { meta: Meta; /** the last session stopped being valid */ ended: boolean; onDone: () => void }) {
+  const [mode, setMode] = useState<Mode>(ended ? 'login' : 'plate');
   const [who, setWho] = useState({ name: '', email: '', password: '', recovery_code: '' });
   const [newCode, setNewCode] = useState('');
   const [draft, setDraft] = useState(toDraft());
@@ -126,6 +126,7 @@ export function Welcome({ meta, onDone }: { meta: Meta; onDone: () => void }) {
           </section>
         ) : <form className="welcome-form" onSubmit={submit}>
           <h2>{TITLE[mode]}</h2>
+          {ended && mode === 'login' && <p className="fit" role="status">Your session has ended. Sign in again, or start a new guest session below.</p>}
           {mode === 'plate' && <>
             <PlateFields meta={meta} draft={draft} set={setDraft} />
             {fit && <p className="fit" role="status">{rules ? <><strong>{fit.fit} of {fit.total}</strong> dishes open in {draft.city} now fit you: {rules}.</> : <><strong>All {fit.total}</strong> dishes open in {draft.city} now are yours to order.</>}</p>}

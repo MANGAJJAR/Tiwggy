@@ -4,7 +4,7 @@ import './styles.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AiKeyDialog, ConnectDialog, ProfileDialog, Welcome } from './Account';
-import { api, ApiError, rupees, savedAiKey, saveAiKey, streamChat, type Approval, type Cart, type Entry, type Me, type Meta, type Order } from './api';
+import { api, ApiError, rupees, SESSION_ENDED, savedAiKey, saveAiKey, streamChat, type Approval, type Cart, type Entry, type Me, type Meta, type Order } from './api';
 import { ApprovalCard } from './Approvals';
 import { Bill } from './Bill';
 import { Icon } from './bits';
@@ -19,6 +19,7 @@ function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [checked, setChecked] = useState(false);
   const [offline, setOffline] = useState('');
+  const [ended, setEnded] = useState(false);
   const load = useCallback(async () => {
     try {
       setMeta(await api<Meta>('/meta'));
@@ -27,9 +28,15 @@ function App() {
     setChecked(true);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!me || meta?.temporary) return; // without a shared database the next request may well be recognised again
+    const leave = () => { setMe(null); setEnded(true); };
+    window.addEventListener(SESSION_ENDED, leave);
+    return () => window.removeEventListener(SESSION_ENDED, leave);
+  }, [me, meta]);
   if (offline) return <main className="group"><h1>{offline}</h1></main>;
   if (!checked || !meta) return null;
-  return me ? <Home key={me.id} me={me} meta={meta} setMe={setMe} /> : <Welcome meta={meta} onDone={load} />;
+  return me ? <Home key={me.id} me={me} meta={meta} setMe={setMe} /> : <Welcome meta={meta} ended={ended} onDone={() => { setEnded(false); void load(); }} />;
 }
 
 function Home({ me, meta, setMe }: { me: Me; meta: Meta; setMe: (me: Me | null) => void }) {

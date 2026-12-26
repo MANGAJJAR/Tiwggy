@@ -4,6 +4,7 @@ What changed in each upload, newest first.
 
 ## 26 December 2026
 
+- **Ended sessions:** the page now says so in plain words and lets you sign in or start a new guest session, instead of showing an error about a token.
 - **Guest budget:** the demo account now has ₹2,000 instead of ₹500, enough to try several dishes in one order.
 - **Cart rows:** the dish name has more room, the quantity sits on the right and the price is below it.
 - **Fixed the database-name rule:** names with a prefix now count only on Vercel, and never the tests' own database. The first version made GitHub's checks fail.
