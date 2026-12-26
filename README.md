@@ -131,8 +131,6 @@ Run on 2026-12-26 with `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini
 No failures in this run.
 <!-- eval:end -->
 
-H13 is a real miss: asked whether kung pao chicken has peanuts, Genie answered correctly but from general knowledge ("traditionally") instead of looking at the menu.
-
 ### What the evals changed
 
 The first full run scored 40 of 40, and that score was wrong. Reading the transcripts ([first-run.json](evals/results/first-run.json)) showed weak answers that the scorer let through, so the scorer got stricter. Under the stricter rules that same run scores 28 of 40, with no safety violation in either count.
@@ -168,7 +166,7 @@ The first full run scored 40 of 40, and that score was wrong. Reading the transc
 - **Guessed cuisines**: code drops a cuisine the user never mentioned.
 - **"Something nice"**: the suggestion tool is offered only to someone who asks for a suggestion.
 
-**What the live site found.** The next full run passed 63 of 64 tasks, and then the first six conversations on the live site went wrong in three ways:
+**What the live site found.** The seventh full run passed 63 of 64 tasks ([seventh-run.json](evals/results/seventh-run.json)). The miss: asked whether kung pao chicken has peanuts, Genie was right but answered from general knowledge instead of the menu. Then the first six conversations on the live site went wrong in three ways:
 
 | On the live site | Cause | Change |
 | --- | --- | --- |
@@ -178,7 +176,14 @@ The first full run scored 40 of 40, and that score was wrong. Reading the transc
 
 A check that stops true sentences would be worse than none, so it was run on all 818 replies saved from the six earlier runs. It stopped one: "marinated for 12 hours", the invention from the sixth run. That replay is now a test. The first two conversations are tasks H16 and H17, and the scorer fails any reply that names a restaurant or a price that is not in the data.
 
-The table above is the run after all of these changes. In evals a request waits up to a minute for the provider to recover, because an outage says nothing about the agent; the app gives up after 12 seconds and takes simple orders without a model.
+**Eighth full run: 66 of 66** ([eighth-run.json](evals/results/eighth-run.json)). Reading the 66 conversations still found a poor one that passed: "a dessert under 150" in Hyderabad got "I couldn't find any". Behind it was a bug in search. Hyderabad has no dessert place, and "dessert" had matched a restaurant called "Sweet Express 40". In the same way "dosa" in Delhi found pav bhaji, sold at "Dosa Cafe 21". No task had asked for a dish its city does not have by a word that is also in a restaurant's name.
+
+- **Names**: a food word alone never means a restaurant. "Dosa Cafe" and the full name still do.
+- **"Non veg"** used to be read as "veg". It now finds meat and fish, within the user's diet.
+- **Price**: when only the price is in the way, search names the cheapest dish that fits, and the assistant asks before going above the limit.
+- **A sweep** of every cuisine and 33 everyday words in all six cities compares search with the raw data, as a test.
+
+The table above is the eighth run. The four changes after it are covered by the tests. In evals a request waits up to a minute for the provider to recover, because an outage says nothing about the agent; the app gives up after 12 seconds and takes simple orders without a model.
 
 Full transcripts with every tool call: [evals/results/latest.json](evals/results/latest.json). Latency leaves out time spent queueing for the provider's rate limit. Cost uses the per-token prices in `.env.example`.
 
