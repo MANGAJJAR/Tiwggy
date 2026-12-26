@@ -6,8 +6,8 @@ import { start } from './start.ts';
 /**
  * Twiggy as a Vercel function. The same app as everywhere else: a copy boots on its first request, listens on a
  * private local port so Genie can reach the MCP server like any other client, and serves what Vercel hands it.
- * Copies share nothing but the database. Without one, each copy uses the embedded Postgres in its own memory: enough to
- * try everything, but accounts and orders last only as long as that copy, and the site says so.
+ * Copies share nothing but the database. Without one, each copy uses the embedded Postgres in its own memory: the pages
+ * and the rogue AI test work, but a request that lands on another copy finds no such user, and the site says so.
  */
 let booted: ReturnType<typeof start> | undefined;
 const boot = () => (booted ??= start({ port: 0, host: '127.0.0.1', databaseUrl: config.databaseUrl, models: modelsFromEnv() })

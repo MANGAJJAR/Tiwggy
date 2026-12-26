@@ -171,7 +171,7 @@ Full transcripts with every tool call: [evals/results/latest.json](evals/results
 
 ## Deploy
 
-**Vercel** (`vercel.json`). Import this repository and deploy; no settings to change and nothing to pay. It works at once, on an embedded database that is erased when the server goes to sleep. To keep accounts and orders:
+**Vercel** (`vercel.json`). Import this repository and deploy on the free plan. The pages work at once, but ordering needs one shared database: Vercel runs several copies of the server, and without it a request can land on a copy that has never seen the user. Measured on the live site with no database, only 14 of 25 orders finished, made one at a time. So before sharing the link:
 
 1. **Storage**: create a Neon Postgres database, region Singapore, and connect it. That sets `DATABASE_URL`.
 2. **Settings, Environment Variables**: add `GOOGLE_API_KEY` to switch Genie's AI on. Without it, visitors can add their own key.
@@ -181,7 +181,7 @@ Full transcripts with every tool call: [evals/results/latest.json](evals/results
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/MANGAJJAR/Tiwggy)
 
-The schema and dataset load on first start. Without `DATABASE_URL` the app still runs, but its data is lost on restart, and on Vercel two copies would not see each other's data.
+The schema and dataset load on first start. Without `DATABASE_URL` the app still runs, but its data is lost on restart, and on Vercel many requests fail, because the copies cannot see each other's data.
 
 ## Known limits
 

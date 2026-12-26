@@ -79,7 +79,7 @@ export function Welcome({ meta, onDone }: { meta: Meta; onDone: () => void }) {
         <div className="demo">
           <button type="button" className="primary" disabled={busy} onClick={demo}>Try the demo</button>
           <p className="hint">No sign-up. You get a vegetarian guest in Bengaluru with a peanut allergy and a ₹500 budget.</p>
-          {meta.temporary && <p className="hint">This is a demo server: accounts and orders are erased when it goes to sleep.</p>}
+          {meta.temporary && <p className="hint">This server has no database connected yet, so signing in and ordering can fail.</p>}
         </div>
         <h2>{{ signup: 'Create your account', login: 'Sign in', reset: 'Set a new password' }[mode]}</h2>
         {mode === 'signup' && <label>Name<input required maxLength={80} autoComplete="name" value={who.name} onChange={(e) => setWho({ ...who, name: e.target.value })} /></label>}
