@@ -6,9 +6,12 @@ const int = (name: string, fallback: number) => {
   return n;
 };
 
-/** Vercel lets you put a prefix before the names a connected database gets, such as STORAGE_DATABASE_URL, so those count too. */
+/**
+ * Vercel lets you put a prefix before the names a connected database gets, such as STORAGE_DATABASE_URL, so those count there.
+ * Anywhere else such a name may belong to another project, and TEST_DATABASE_URL is only ever for the tests.
+ */
 export function findDatabaseUrl(env: Record<string, string | undefined>): string {
-  const prefixed = Object.keys(env).sort().find((name) => /_(DATABASE|POSTGRES)_URL$/.test(name) && /^postgres(ql)?:\/\//.test(env[name] ?? ''));
+  const prefixed = env.VERCEL && Object.keys(env).sort().find((name) => /^(?!TEST_).*_(DATABASE|POSTGRES)_URL$/.test(name) && /^postgres(ql)?:\/\//.test(env[name] ?? ''));
   return env.DATABASE_URL || env.POSTGRES_URL || (prefixed ? env[prefixed]! : '');
 }
 

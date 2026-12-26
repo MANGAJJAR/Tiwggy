@@ -8,6 +8,12 @@ import { start } from '../server/src/start.ts';
 export type App = Awaited<ReturnType<typeof start>>;
 export const boot = (models: MockLanguageModelV4[] = []) => start({ port: 0, models: models.map((model, i) => ({ id: `mock-${i}`, model })) });
 
+/**
+ * For tests over a socket. Without TEST_DATABASE_URL a stand-in plays Postgres, and it mixes up messages from different
+ * connections when the machine is busy ("portal does not exist"). Only then may a test try again; a real Postgres gets one try.
+ */
+export const overSocket = { retry: process.env.TEST_DATABASE_URL ? 0 : 2, timeout: 60_000 };
+
 export async function evalToken(app: App, profile: Record<string, unknown> = {}) {
   const res = await fetch(`${app.url}/api/eval/token`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },

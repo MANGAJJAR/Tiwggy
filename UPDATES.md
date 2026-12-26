@@ -4,6 +4,8 @@ What changed in each upload, newest first.
 
 ## 26 December 2026
 
+- **Cart rows:** the dish name has more room, the quantity sits on the right and the price is below it.
+- **Fixed the database-name rule:** names with a prefix now count only on Vercel, and never the tests' own database. The first version made GitHub's checks fail.
 - **New design:** the sign-in page is a thali that changes with your diet, allergies and city, next to a live count of the dishes that fit you. The cart is a plate that fills up as you add dishes.
 - **Every dish has a picture:** all 46 kinds are drawn in code, because the dataset has no photos.
 - **Shorter sign-up:** two small steps instead of one long form, with a button to show the password.

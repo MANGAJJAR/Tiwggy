@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { mcp } from './helpers.ts';
+import { mcp, overSocket } from './helpers.ts';
 
 // Runs the exact bundle Vercel runs, as two separate copies sharing one empty database.
 const copies: { url: string; process: ChildProcess }[] = [];
@@ -36,13 +36,13 @@ afterAll(async () => { for (const c of copies) c.process.kill(); await close(); 
 
 const post = (url: string, body: unknown, headers: Record<string, string> = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
-it('starts twice at once on an empty database', async () => {
+it('starts twice at once on an empty database', overSocket, async () => {
   const both = await Promise.all([a, b].map(async (u) => (await fetch(`${u}/healthz`)).json()));
   expect(both).toEqual([{ ok: true, genie: false }, { ok: true, genie: false }]);
   expect(await (await fetch(`${a}/api/meta`)).json()).toMatchObject({ live: false }); // the page asks again instead of holding a connection
 });
 
-it('takes an order whose steps land on different copies', async () => {
+it('takes an order whose steps land on different copies', overSocket, async () => {
   const { token }: any = await (await post(`${a}/api/eval/token`, { diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 500 })).json();
   const [one, two] = await Promise.all([a, b].map((url) => mcp({ url } as any, token)));
   await one!.ok('add_to_cart', { dish_id: 'D0001' });
@@ -53,7 +53,7 @@ it('takes an order whose steps land on different copies', async () => {
   expect((await one!.ok('track_order')).status).toBe('PLACED');
 });
 
-it('blocks the rogue AI there too, and signs a visitor in with a secure cookie', async () => {
+it('blocks the rogue AI there too, and signs a visitor in with a secure cookie', overSocket, async () => {
   const text = await (await post(`${b}/api/rogue`, {})).text();
   expect(text).toContain('"blocked":14');
   expect(text).toContain('"orders_without_yes":0');
