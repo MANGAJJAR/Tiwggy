@@ -4,6 +4,9 @@ What changed in each upload, newest first.
 
 ## 26 December 2026
 
+- **New design:** the sign-in page is a thali that changes with your diet, allergies and city, next to a live count of the dishes that fit you. The cart is a plate that fills up as you add dishes.
+- **Every dish has a picture:** all 46 kinds are drawn in code, because the dataset has no photos.
+- **Shorter sign-up:** two small steps instead of one long form, with a button to show the password.
 - **One mic, like WhatsApp:** tap it and your words appear in the chat box. Nothing is sent until you press send. The hands-free headphones button is gone.
 - **Better on phones:** a wide chat box, a green top bar, more dishes on the screen, and a cart bar that only shows when there is something in it.
 - **Database names:** Twiggy finds its database under any name Vercel gives it, such as `STORAGE_DATABASE_URL`.

@@ -90,6 +90,10 @@ The same suite runs in the tests, and in CI against the built Docker image.
 
 Code picks them, not the model: dishes the user may have, open now, within budget, then filtered by what suits the sky (rain, heat, cold) and the hour in India, ranked by rating and delivery time. Weather comes from Open-Meteo for the city's centre; the user's address is never sent, and no answer within two seconds just means suggestions without weather. Tapping one goes straight to the preview without any model.
 
+## The plate
+
+The sign-in page asks what you eat before it asks who you are. `GET /api/fit` answers with how many dishes open in that city fit, and which kinds, using the same `violations()` check as every order. `web/src/Thali.tsx` serves only those kinds. The dataset has no photos, so `web/src/Food.tsx` draws all 46 kinds of dish as SVG from shared parts; a test fails if the menu gains a kind without a drawing.
+
 ## Voice
 
 The browser listens and speaks, and Twiggy only sees text. The mic (`web/src/voice.ts`) only writes: words appear in the message box as they are spoken, and the user reads, edits and sends them. While it listens, the round button can only stop, so no tap sends words nobody has read. It carries on through short pauses and ends by itself when nobody speaks. A dictated yes passes the same `consentGate` as a typed one. Replies can be read aloud, which is off until the user turns it on.

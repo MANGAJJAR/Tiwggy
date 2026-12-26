@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, rupees, type Approval } from './api';
 import { Icon, VegMark } from './bits';
+import { Food } from './Food';
 
 /** An outside assistant wants to order. Only a tap here places it; the assistant's own word is not enough. */
 export function ApprovalCard({ ask, onDone }: { ask: Approval; onDone: (approved: boolean) => void }) {
@@ -19,7 +20,7 @@ export function ApprovalCard({ ask, onDone }: { ask: Approval; onDone: (approved
     <section className="approval" role="alertdialog" aria-label={`${ask.assistant} wants to order`}>
       <h2>{second ? `This is above ₹2,000. Approve ${rupees(ask.cart.total)}?` : `${ask.assistant} wants to order for you`}</h2>
       <p>{ask.cart.restaurant?.name}, to {ask.deliver_to}, in about {ask.cart.eta_minutes} minutes</p>
-      <ul>{ask.cart.items.map((i) => <li key={i.dish_id}><VegMark type={i.veg_type} /><span>{i.quantity} × {i.name}</span><span className="amount">{rupees(i.line_total)}</span></li>)}</ul>
+      <ul>{ask.cart.items.map((i) => <li key={i.dish_id}><Food name={i.name} /><span>{i.quantity} × {i.name} <VegMark type={i.veg_type} /></span><span className="amount">{rupees(i.line_total)}</span></li>)}</ul>
       <ul className="checks" aria-label="Checked by Twiggy">{ask.checks.map((c) => <li key={c.label} className={c.ok ? '' : 'warn'}><Icon name={c.ok ? 'tick' : 'warn'} />{c.label}</li>)}</ul>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="preview-actions">

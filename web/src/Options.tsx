@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { rupees, type Cart, type OptionGroup } from './api';
 import { AddButton } from './AddButton';
 import { VegMark } from './bits';
+import { Food } from './Food';
 
 const FIRST = 4;
 const HEAT = ['No spice', 'Mild', 'Mild', 'Medium', 'Spicy', 'Very spicy'];
@@ -16,8 +17,8 @@ function Group({ group, cart, onCart }: { group: OptionGroup; cart: Cart | null;
       <ul>
         {shown.map((d) => (
           <li key={d.dish_id}>
-            <VegMark type={d.veg_type} />
-            <span className="option-name">{d.name}
+            <Food name={d.name} />
+            <span className="option-name">{d.name} <VegMark type={d.veg_type} />
               <small>{[byCuisine ? d.restaurant : '', `rated ${d.rating}`, `about ${d.eta_minutes} min`, d.spice_level === null ? '' : HEAT[d.spice_level]!.toLowerCase(), d.allergens.length ? `contains ${d.allergens.join(', ').replaceAll('_', ' ')}` : ''].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())}</small>
             </span>
             <span className="amount">{rupees(d.price)}</span>

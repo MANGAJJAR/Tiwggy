@@ -251,6 +251,13 @@ export function catalogService(db: Db) {
       }).sort((a, b) => a.cuisine.localeCompare(b.cuisine) || a.kind.localeCompare(b.kind));
     },
 
+    /** How much of a city's open menu fits these rules, and which kinds of dish. Needs no account. */
+    async fit(city: string, rules: Rules) {
+      const { rows } = await db.query<Dish>(`select ${DISH_COLS.split(', ').map((c) => `d.${c}`).join(', ')} from dishes d join restaurants r on r.id = d.restaurant_id where r.city = $1 and r.is_open`, [city]);
+      const fits = rows.filter((d) => !violations(d, rules).length);
+      return { fit: fits.length, total: rows.length, kinds: [...new Set(fits.map((d) => d.name.replace(/ \(.*/, '')))].sort() };
+    },
+
     async dishWithRestaurant(dishId: string) {
       const { rows } = await db.query<Dish>(`select ${DISH_COLS} from dishes where id = $1`, [dishId]);
       if (!rows[0]) throw new TwiggyError('NOT_FOUND', `No dish with id "${dishId.slice(0, 20)}". Use a dish_id from search_restaurants or get_menu.`);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, rupees, type CartItem } from './api';
 import { VegMark } from './bits';
+import { Food } from './Food';
 
 interface GroupDish { dish_id: string; name: string; price: number; veg_type: string; allergens: string[]; spice_level: number }
 interface Group { host: string; restaurant: { name: string; cuisine: string } | null; items: CartItem[]; total: number; menu: GroupDish[]; limits: { diet: string; avoid_allergens: string[] } }
@@ -30,7 +31,7 @@ export function GroupPage({ code }: { code: string }) {
       {group.items.length > 0 && <p className="group-cart">In the cart: {group.items.map((i) => `${i.quantity} × ${i.name}${i.added_by ? ` (${i.added_by})` : ''}`).join(', ')}. Total {rupees(group.total)}.</p>}
       <ul className="menu">
         {group.menu.map((d) => (
-          <li key={d.dish_id}><VegMark type={d.veg_type} /><span>{d.name}{d.allergens.length > 0 && <small>Contains {d.allergens.join(', ').replaceAll('_', ' ')}</small>}</span><span className="amount">{rupees(d.price)}</span><button aria-label={`Add ${d.name}`} onClick={() => add(d)}>Add</button></li>
+          <li key={d.dish_id}><Food name={d.name} /><span>{d.name} <VegMark type={d.veg_type} />{d.allergens.length > 0 && <small>Contains {d.allergens.join(', ').replaceAll('_', ' ')}</small>}</span><span className="amount">{rupees(d.price)}</span><button aria-label={`Add ${d.name}`} onClick={() => add(d)}>Add</button></li>
         ))}
       </ul>
     </main>

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, DIET_LABEL, rupees, type Cart, type Order, type Preview } from './api';
 import { Icon, VegMark } from './bits';
+import { Food } from './Food';
 import { OrderCard } from './OrderCard';
+import { Thali } from './Thali';
 
 /**
  * The live cart, printed as a restaurant bill, and the place to order from. It updates when any client changes the cart.
@@ -45,17 +47,17 @@ export function Bill({ cart, onCart, active, onOrdered, onMore }: { cart: Cart |
   const rules = [limits.diet !== 'nonveg' && DIET_LABEL[limits.diet], ...limits.avoid_allergens.map((a) => `No ${a.replace('_', ' ')}`), limits.max_total && `Up to ${rupees(limits.max_total)}`].filter(Boolean);
   return (
     <>
-      <section className="bill" aria-label="Your cart">
-        {cart.items.length === 0 ? (
-          <div className="bill-empty"><h2>Your cart is empty</h2><p>Add dishes from the options, or tell Genie what you want.</p></div>
-        ) : (
+      {cart.items.length === 0 && <div className="cart-empty"><Thali dishes={[]} /><h2>Your plate is empty</h2><p>Add a dish, or tell Genie what you feel like.</p></div>}
+      {cart.items.length > 0 && <Thali className="cart-plate" dishes={cart.items.map((i) => i.name)} />}
+      <section className={`bill ${cart.items.length ? '' : 'bill-rules'}`} aria-label="Your cart">
+        {cart.items.length > 0 && (
           <>
             <header><h2>{cart.restaurant!.name}</h2><p>{cart.restaurant!.cuisine}, arrives in about {cart.eta_minutes} min</p></header>
             <ul>
               {cart.items.map((i) => (
                 <li key={i.dish_id}>
-                  <VegMark type={i.veg_type} />
-                  <span className="bill-name">{i.name}{i.added_by && <small>Added by {i.added_by}</small>}</span>
+                  <Food name={i.name} />
+                  <span className="bill-name">{i.name} <VegMark type={i.veg_type} />{i.added_by && <small>Added by {i.added_by}</small>}</span>
                   {preview ? <span className="amount">× {i.quantity}</span> : (
                     <span className="stepper">
                       <button disabled={busy} aria-label={`One less ${i.name}`} onClick={() => set(i.dish_id, i.quantity - 1)}>−</button>

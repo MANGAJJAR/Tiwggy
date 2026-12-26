@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { rupees, type Cart, type Entry, type Me, type Preview, type Trace } from './api';
 import { Icon, VegMark } from './bits';
+import { Food } from './Food';
 import { Options } from './Options';
 import { OrderCard } from './OrderCard';
 import { Suggestions } from './Suggestions';
@@ -33,7 +34,7 @@ function PreviewCard({ preview, live, onSay }: { preview: Preview; live: boolean
   return (
     <div className="preview">
       <h3>{preview.second ? `This order is above ₹2,000. Place it anyway?` : `Order from ${cart.restaurant?.name}?`}</h3>
-      <ul>{cart.items.map((i) => <li key={i.dish_id}><VegMark type={i.veg_type} /><span>{i.quantity} × {i.name}</span><span className="amount">{rupees(i.line_total)}</span></li>)}</ul>
+      <ul>{cart.items.map((i) => <li key={i.dish_id}><Food name={i.name} /><span>{i.quantity} × {i.name} <VegMark type={i.veg_type} /></span><span className="amount">{rupees(i.line_total)}</span></li>)}</ul>
       <p>About {cart.eta_minutes} minutes to {preview.deliver_to}</p>
       {preview.why?.map((w) => <p key={w.name} className="why"><strong>Why {cart.items.length > 1 ? w.name : 'this one'}?</strong> {w.reasons.map((r, n) => (n ? r[0]!.toLowerCase() + r.slice(1) : r)).join('; ')}</p>)}
       {preview.checks && (
@@ -96,7 +97,7 @@ export function Chat({ me, entries, busy, error, onSay, needsKey, onAddKey, cart
             {e.tools && e.tools.length > 0 && <Steps tools={e.tools} />}
             {e.text && <p className="reply-text">{e.text.replaceAll('**', '')}</p>}
             {e.failed && <p className="hint">Genie could not finish this reply. Nothing was ordered.</p>}
-            {e.preview && <PreviewCard preview={e.preview} live={i === entries.length - 1 && !busy} onSay={say} />}
+            {e.preview && <PreviewCard preview={e.preview} live={i === entries.length - 1 && !busy && Boolean(cart?.item_count)} onSay={say} />}
             {e.order && <OrderCard order={e.order} onCancel={() => say('Cancel my order')} />}
             {e.options && <Options groups={e.options} open={!e.preview} cart={cart} onCart={onCart} />}
             {busy && i === entries.length - 1 && !e.text && !e.tools?.length && <p className="thinking">Thinking</p>}

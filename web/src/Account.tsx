@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ALLERGENS, api, checkAiKey, DIET_LABEL, saveAiKey, type AiKey, type Me, type Meta, type Profile } from './api';
 import { Dialog } from './bits';
+import { plateFor, Thali } from './Thali';
 
 type Draft = Omit<Profile, 'budget'> & { budget: string };
 const toDraft = (p?: Profile): Draft => ({
@@ -8,7 +9,10 @@ const toDraft = (p?: Profile): Draft => ({
 });
 const toBody = (d: Draft) => ({ ...d, budget: d.budget ? Number(d.budget) : null });
 
-function ProfileFields({ meta, draft, set }: { meta: Meta; draft: Draft; set: (d: Draft) => void }) {
+type Fields = { meta: Meta; draft: Draft; set: (d: Draft) => void };
+
+/** Diet, allergies, city and budget: everything that decides what may go on the plate. */
+function PlateFields({ meta, draft, set }: Fields) {
   const toggle = (a: string) => set({ ...draft, allergens: draft.allergens.includes(a) ? draft.allergens.filter((x) => x !== a) : [...draft.allergens, a] });
   return (
     <>
@@ -21,7 +25,7 @@ function ProfileFields({ meta, draft, set }: { meta: Meta; draft: Draft; set: (d
         </div>
       </fieldset>
       <fieldset>
-        <legend>Allergies</legend>
+        <legend>Any allergies?</legend>
         <p className="hint">Genie can never add a dish that contains these.</p>
         <div className="options">
           {ALLERGENS.map(([id, label]) => (
@@ -33,25 +37,62 @@ function ProfileFields({ meta, draft, set }: { meta: Meta; draft: Draft; set: (d
         <label>City<select value={draft.city} onChange={(e) => set({ ...draft, city: e.target.value })}>{meta.cities.map((c) => <option key={c}>{c}</option>)}</select></label>
         <label>Usual budget (₹)<input type="number" min="50" max="100000" inputMode="numeric" placeholder="No limit" value={draft.budget} onChange={(e) => set({ ...draft, budget: e.target.value })} /></label>
       </div>
-      <label>Delivery address<input value={draft.address_line} maxLength={200} autoComplete="street-address" placeholder="Flat, street, area" onChange={(e) => set({ ...draft, address_line: e.target.value })} /></label>
     </>
   );
 }
 
+const AddressField = ({ draft, set }: Omit<Fields, 'meta'>) => (
+  <label>Delivery address<input value={draft.address_line} maxLength={200} autoComplete="street-address" placeholder="Flat, street, area" onChange={(e) => set({ ...draft, address_line: e.target.value })} /></label>
+);
+
+function PasswordField({ label, value, fresh, onChange }: { label: string; value: string; /** a new password, not one to check */ fresh: boolean; onChange: (v: string) => void }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <label>{label}
+      <span className="password">
+        <input required type={shown ? 'text' : 'password'} minLength={fresh ? 8 : 1} autoComplete={fresh ? 'new-password' : 'current-password'} value={value} onChange={(e) => onChange(e.target.value)} />
+        <button type="button" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button>
+      </span>
+      {fresh && <span className="hint">At least 8 characters</span>}
+    </label>
+  );
+}
+
+interface Fit { fit: number; total: number; kinds: string[] }
+/** The server's own answer to "what could this person order", asked again whenever the answers above change. */
+function useFit(draft: Draft): Fit | null {
+  const [fit, setFit] = useState<Fit | null>(null);
+  const query = new URLSearchParams({ city: draft.city, diet: draft.diet, allergens: draft.allergens.join(',') }).toString();
+  useEffect(() => {
+    let current = true;
+    api<Fit>(`/fit?${query}`).then((f) => { if (current) setFit(f); }, () => {});
+    return () => { current = false; };
+  }, [query]);
+  return fit;
+}
+
+type Mode = 'plate' | 'account' | 'login' | 'reset';
+const TITLE: Record<Mode, string> = { plate: 'Set your plate', account: 'Save your plate', login: 'Welcome back', reset: 'Set a new password' };
+const ACTION: Record<Mode, string> = { plate: 'Next', account: 'Create account', login: 'Sign in', reset: 'Change password' };
+
 export function Welcome({ meta, onDone }: { meta: Meta; onDone: () => void }) {
-  const [mode, setMode] = useState<'signup' | 'login' | 'reset'>('signup');
+  const [mode, setMode] = useState<Mode>('plate');
   const [who, setWho] = useState({ name: '', email: '', password: '', recovery_code: '' });
   const [newCode, setNewCode] = useState('');
   const [draft, setDraft] = useState(toDraft());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const fit = useFit(draft);
+  const joining = mode === 'plate' || mode === 'account';
+  const go = (to: Mode) => { setMode(to); setError(''); if (to === 'reset') setWho({ ...who, password: '' }); };
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (mode === 'plate') { go('account'); return; }
     setBusy(true); setError('');
     try {
       const { name, email, password, recovery_code } = who;
       if (mode === 'login') { await api('/auth/login', 'POST', { email, password }); onDone(); return; }
-      const made = mode === 'signup' ? await api<{ recovery_code: string }>('/auth/signup', 'POST', { name, email, password, profile: toBody(draft) })
+      const made = mode === 'account' ? await api<{ recovery_code: string }>('/auth/signup', 'POST', { name, email, password, profile: toBody(draft) })
         : await api<{ recovery_code: string }>('/auth/reset', 'POST', { email, recovery_code, password });
       setNewCode(made.recovery_code);
     } catch (err) { setError((err as Error).message); setBusy(false); }
@@ -60,40 +101,55 @@ export function Welcome({ meta, onDone }: { meta: Meta; onDone: () => void }) {
     setBusy(true); setError('');
     try { await api('/auth/demo', 'POST', {}); onDone(); } catch (err) { setError((err as Error).message); setBusy(false); }
   }
+  const avoids = ALLERGENS.filter(([id]) => draft.allergens.includes(id)).map(([, label]) => `no ${label.toLowerCase()}`);
+  const rules = [draft.diet === 'nonveg' ? '' : draft.diet === 'jain' ? 'Jain' : DIET_LABEL[draft.diet].toLowerCase(), ...avoids].filter(Boolean).join(', ');
   return (
     <main className="welcome">
-      <section className="welcome-pitch">
+      <section className="poster">
         <p className="brand">Genie <span>by Twiggy</span></p>
         <h1>Say what you feel like eating.</h1>
-        <p>“Something spicy under ₹300, here in 30 minutes, no peanuts.” Genie finds it, fills your cart and waits for your yes before ordering.</p>
+        <p className="poster-text">Genie finds it, fills your cart, and orders only when you say yes.</p>
+        <div className="poster-plate">
+          <svg className="banana-leaf" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M4 112C60 20 210-14 396 60 356 172 150 226 4 112Z" fill="#157347" /><path d="M4 112C130 92 270 78 396 60" stroke="#3b9a67" strokeWidth="3" fill="none" /><path d="M60 104C70 70 96 42 130 24M110 99c10-36 38-66 78-84M165 92c10-34 38-62 78-80M225 85c10-28 34-50 72-64M285 77c10-20 26-34 52-46M60 104c14 26 36 44 70 58M110 99c14 34 42 58 82 72M165 92c16 34 44 60 86 72M225 85c16 30 42 52 80 60M285 77c12 22 30 38 56 42" stroke="#3b9a67" strokeWidth="1.4" fill="none" opacity=".7" /></svg>
+          <Thali dishes={fit ? plateFor(fit.kinds) : []} />
+        </div>
         <a className="dare" href="/rogue">Watch a rogue AI try to break it</a>
       </section>
-      {newCode ? (
-        <section className="welcome-form saved-code">
-          <h2>Save your recovery code</h2>
-          <p>{mode === 'reset' ? 'Your password is changed and other devices and connected assistants are signed out. Your old code no longer works; this is the new one.' : 'If you forget your password, this code lets you set a new one.'} Keep it somewhere safe. It will not be shown again.</p>
-          <RecoveryCode code={newCode} />
-          <button className="primary" onClick={onDone}>I have saved it, continue</button>
-        </section>
-      ) : <form className="welcome-form" onSubmit={submit}>
-        <div className="demo">
-          <button type="button" className="primary" disabled={busy} onClick={demo}>Try the demo</button>
-          <p className="hint">No sign-up. You get a vegetarian guest in Bengaluru with a peanut allergy and a ₹500 budget.</p>
+      <div className="welcome-side">
+        <p className="switch">{joining ? <>Been here before? <button type="button" className="link" onClick={() => go('login')}>Sign in</button></> : <>New to Twiggy? <button type="button" className="link" onClick={() => go('plate')}>Create an account</button></>}</p>
+        {newCode ? (
+          <section className="welcome-form saved-code">
+            <h2>Save your recovery code</h2>
+            <p>{mode === 'reset' ? 'Your password is changed and other devices and connected assistants are signed out. Your old code no longer works; this is the new one.' : 'If you forget your password, this code lets you set a new one.'} Keep it somewhere safe. It will not be shown again.</p>
+            <RecoveryCode code={newCode} />
+            <button className="primary" onClick={onDone}>I have saved it, continue</button>
+          </section>
+        ) : <form className="welcome-form" onSubmit={submit}>
+          <h2>{TITLE[mode]}</h2>
+          {mode === 'plate' && <>
+            <PlateFields meta={meta} draft={draft} set={setDraft} />
+            {fit && <p className="fit" role="status">{rules ? <><strong>{fit.fit} of {fit.total}</strong> dishes open in {draft.city} now fit you: {rules}.</> : <><strong>All {fit.total}</strong> dishes open in {draft.city} now are yours to order.</>}</p>}
+          </>}
+          {mode === 'account' && <label>Name<input required maxLength={80} autoComplete="name" autoFocus value={who.name} onChange={(e) => setWho({ ...who, name: e.target.value })} /></label>}
+          {mode !== 'plate' && <label>Email<input required type="email" autoComplete="email" autoFocus={mode === 'login'} value={who.email} onChange={(e) => setWho({ ...who, email: e.target.value })} /></label>}
+          {mode === 'reset' && <label>Recovery code<input required maxLength={60} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" value={who.recovery_code} onChange={(e) => setWho({ ...who, recovery_code: e.target.value })} />
+            <span className="hint">You got it when you signed up, or made one under Profile</span></label>}
+          {mode !== 'plate' && <PasswordField key={mode} label={mode === 'reset' ? 'New password' : 'Password'} fresh={mode !== 'login'} value={who.password} onChange={(password) => setWho({ ...who, password })} />}
+          {mode === 'account' && <AddressField draft={draft} set={setDraft} />}
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="primary big" disabled={busy}>{ACTION[mode]}</button>
+          {mode === 'account' && <button type="button" className="link" onClick={() => go('plate')}>Back to your plate</button>}
+          {mode === 'login' && <button type="button" className="link" onClick={() => go('reset')}>I forgot my password</button>}
+          {mode === 'reset' && <button type="button" className="link" onClick={() => go('login')}>Back to sign in</button>}
+          {(mode === 'plate' || mode === 'login') && (
+            <div className="demo">
+              <div><h3>Just looking?</h3><p className="hint">Order as a guest: vegetarian, no peanuts, ₹500 budget.</p></div>
+              <button type="button" className="dark" disabled={busy} onClick={demo}>Try the demo</button>
+            </div>
+          )}
           {meta.temporary && <p className="hint">This server has no database connected yet, so signing in and ordering can fail.</p>}
-        </div>
-        <h2>{{ signup: 'Create your account', login: 'Sign in', reset: 'Set a new password' }[mode]}</h2>
-        {mode === 'signup' && <label>Name<input required maxLength={80} autoComplete="name" value={who.name} onChange={(e) => setWho({ ...who, name: e.target.value })} /></label>}
-        <label>Email<input required type="email" autoComplete="email" value={who.email} onChange={(e) => setWho({ ...who, email: e.target.value })} /></label>
-        {mode === 'reset' && <label>Recovery code<input required maxLength={60} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" value={who.recovery_code} onChange={(e) => setWho({ ...who, recovery_code: e.target.value })} />
-          <span className="hint">You got it when you signed up, or made one under Profile</span></label>}
-        <label>{mode === 'reset' ? 'New password' : 'Password'}<input required type="password" minLength={mode === 'login' ? 1 : 8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={who.password} onChange={(e) => setWho({ ...who, password: e.target.value })} />
-          {mode !== 'login' && <span className="hint">At least 8 characters</span>}</label>
-        {mode === 'signup' && <ProfileFields meta={meta} draft={draft} set={setDraft} />}
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>{{ signup: 'Create account', login: 'Sign in', reset: 'Change password' }[mode]}</button>
-        {mode === 'login' && <button type="button" className="link" onClick={() => { setMode('reset'); setWho({ ...who, password: '' }); setError(''); }}>I forgot my password</button>}
-        <button type="button" className="link" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); }}>{{ signup: 'I already have an account', login: 'Create an account instead', reset: 'Back to sign in' }[mode]}</button>
-      </form>}
+        </form>}
+      </div>
     </main>
   );
 }
@@ -142,7 +198,8 @@ export function ProfileDialog({ me, meta, onSaved, onClose }: { me: Me; meta: Me
   return (
     <Dialog title="Your profile" onClose={onClose}>
       <form onSubmit={save}>
-        <ProfileFields meta={meta} draft={draft} set={setDraft} />
+        <PlateFields meta={meta} draft={draft} set={setDraft} />
+        <AddressField draft={draft} set={setDraft} />
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary">Save profile</button>
       </form>

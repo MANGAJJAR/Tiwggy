@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { ChatBusyError, KeyProblemError, ModelsExhaustedError, type Genie } from '../agent/genie.ts';
 import { checkModels, modelsFor, NoModelError, PROVIDERS, type ProviderName } from '../agent/model.ts';
 import { config } from '../config.ts';
-import { DIETS } from '../domain/food.ts';
+import { ALLERGENS, DIETS } from '../domain/food.ts';
 import { CITIES } from '../domain/geo.ts';
 import { TwiggyError } from '../errors.ts';
 import { subscribe } from '../events.ts';
@@ -120,6 +120,11 @@ export function createApp(services: Services, genie: Genie, self: () => string) 
   // Accounts
   const authLimit = rateLimit(20);
   app.get('/api/meta', (_req, res) => void res.json({ cities: CITIES, diets: DIETS, genie: genie.ready, live: !process.env.VERCEL, temporary: Boolean(process.env.VERCEL) && !config.databaseUrl }));
+  app.get('/api/fit', rateLimit(240), async (req, res) => {
+    const q = z.object({ city: z.enum(CITIES as unknown as [string, ...string[]]), diet: z.enum(DIETS), allergens: z.string().max(200).default('') }).parse(req.query);
+    const allergens = q.allergens.split(',').filter(Boolean).map((a) => z.enum(ALLERGENS).parse(a));
+    res.json(await services.catalog.fit(q.city, { diet: q.diet, allergens }));
+  });
   app.post('/api/auth/signup', authLimit, async (req, res) => {
     const session = await auth.signup(signupSchema.parse(req.body));
     res.status(201).json({ ...setSession(res, session), recovery_code: session.recovery_code });
